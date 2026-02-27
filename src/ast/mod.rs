@@ -4085,6 +4085,11 @@ pub enum Statement {
     /// See [PostgreSQL](https://www.postgresql.org/docs/current/textsearch-configuration.html)
     AlterTextSearch(AlterTextSearch),
     /// ```sql
+    /// ALTER STATISTICS
+    /// ```
+    /// See [PostgreSQL](https://www.postgresql.org/docs/current/sql-alterstatistics.html)
+    AlterStatistics(AlterStatistics),
+    /// ```sql
     /// ALTER ROLE
     /// ```
     AlterRole {
@@ -5931,6 +5936,7 @@ impl fmt::Display for Statement {
                 write!(f, "{alter_operator_class}")
             }
             Statement::AlterTextSearch(alter_text_search) => write!(f, "{alter_text_search}"),
+            Statement::AlterStatistics(alter_statistics) => write!(f, "{alter_statistics}"),
             Statement::AlterRole { name, operation } => {
                 write!(f, "ALTER ROLE {name} {operation}")
             }
@@ -9509,6 +9515,92 @@ impl fmt::Display for SecretOption {
     }
 }
 
+/// Target value for `ALTER STATISTICS ... SET STATISTICS`.
+#[derive(Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
+pub enum AlterStatisticsTarget {
+    /// Numeric target value.
+    Value(i64),
+    /// `DEFAULT` target.
+    Default,
+}
+
+impl fmt::Display for AlterStatisticsTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AlterStatisticsTarget::Value(value) => write!(f, "{value}"),
+            AlterStatisticsTarget::Default => write!(f, "DEFAULT"),
+        }
+    }
+}
+
+/// Operation variants for `ALTER STATISTICS`.
+#[derive(Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
+pub enum AlterStatisticsOperation {
+    /// `RENAME TO new_name`.
+    RenameTo {
+        /// New name of the statistics object.
+        new_name: ObjectName,
+    },
+    /// `OWNER TO { new_owner | CURRENT_ROLE | CURRENT_USER | SESSION_USER }`.
+    OwnerTo(Owner),
+    /// `SET SCHEMA new_schema`.
+    SetSchema {
+        /// New schema for the statistics object.
+        schema_name: ObjectName,
+    },
+    /// `SET STATISTICS { integer | DEFAULT }`.
+    SetStatistics {
+        /// New statistics target value.
+        target: AlterStatisticsTarget,
+    },
+}
+
+impl fmt::Display for AlterStatisticsOperation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AlterStatisticsOperation::RenameTo { new_name } => write!(f, "RENAME TO {new_name}"),
+            AlterStatisticsOperation::OwnerTo(owner) => write!(f, "OWNER TO {owner}"),
+            AlterStatisticsOperation::SetSchema { schema_name } => {
+                write!(f, "SET SCHEMA {schema_name}")
+            }
+            AlterStatisticsOperation::SetStatistics { target } => {
+                write!(f, "SET STATISTICS {target}")
+            }
+        }
+    }
+}
+
+/// An `ALTER STATISTICS` statement.
+///
+/// [PostgreSQL Documentation](https://www.postgresql.org/docs/current/sql-alterstatistics.html)
+#[derive(Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
+pub struct AlterStatistics {
+    /// Whether `IF EXISTS` was specified.
+    pub if_exists: bool,
+    /// Name of the statistics object.
+    pub name: ObjectName,
+    /// Operation to apply.
+    pub operation: AlterStatisticsOperation,
+}
+
+impl fmt::Display for AlterStatistics {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "ALTER STATISTICS {if_exists}{name} {operation}",
+            if_exists = if self.if_exists { "IF EXISTS " } else { "" },
+            name = self.name,
+            operation = self.operation
+        )
+    }
+}
+
 /// A `CREATE SERVER` statement.
 ///
 /// [PostgreSQL Documentation](https://www.postgresql.org/docs/current/sql-createserver.html)
@@ -13018,6 +13110,12 @@ impl From<AlterOperatorClass> for Statement {
 impl From<AlterTextSearch> for Statement {
     fn from(a: AlterTextSearch) -> Self {
         Self::AlterTextSearch(a)
+    }
+}
+
+impl From<AlterStatistics> for Statement {
+    fn from(a: AlterStatistics) -> Self {
+        Self::AlterStatistics(a)
     }
 }
 

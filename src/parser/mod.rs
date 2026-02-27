@@ -12517,6 +12517,9 @@ impl<'a> Parser<'a> {
                 self.parse_alter_role()
             }
             Keyword::USER => self.parse_alter_user().map(Into::into),
+            Keyword::STATISTICS if dialect_of!(self is PostgreSqlDialect | GenericDialect) => {
+                self.parse_alter_statistics().map(Into::into)
+            }
             _ => {
                 self.index = index;
                 self.expected_ref(
@@ -12724,6 +12727,49 @@ impl<'a> Parser<'a> {
         }))
     }
 
+    /// Parse an `ALTER STATISTICS` statement.
+    pub fn parse_alter_statistics(&mut self) -> Result<AlterStatistics, ParserError> {
+        let if_exists = self.parse_keywords(&[Keyword::IF, Keyword::EXISTS]);
+        let name = self.parse_pg_object_name_strict()?;
+
+        let operation = if self.parse_keywords(&[Keyword::RENAME, Keyword::TO]) {
+            AlterStatisticsOperation::RenameTo {
+                new_name: ObjectName::from(vec![self.parse_pg_identifier_strict()?]),
+            }
+        } else if self.parse_keywords(&[Keyword::OWNER, Keyword::TO]) {
+            if matches!(self.peek_token_ref().token, Token::SingleQuotedString(_)) {
+                return self.expected_ref("identifier", self.peek_token_ref());
+            }
+            AlterStatisticsOperation::OwnerTo(self.parse_owner()?)
+        } else if self.parse_keywords(&[Keyword::SET, Keyword::SCHEMA]) {
+            AlterStatisticsOperation::SetSchema {
+                schema_name: ObjectName::from(vec![self.parse_pg_identifier_strict()?]),
+            }
+        } else if self.parse_keywords(&[Keyword::SET, Keyword::STATISTICS]) {
+            AlterStatisticsOperation::SetStatistics {
+                target: self
+                    .parse_statistics_target()?
+                    .map_or(AlterStatisticsTarget::Default, AlterStatisticsTarget::Value),
+            }
+        } else {
+            return self.expected_ref(
+                "RENAME TO, OWNER TO, SET SCHEMA, or SET STATISTICS after ALTER STATISTICS",
+                self.peek_token_ref(),
+            );
+        };
+        if if_exists && !matches!(operation, AlterStatisticsOperation::SetStatistics { .. }) {
+            return parser_err!(
+                "IF EXISTS is only supported with ALTER STATISTICS ... SET STATISTICS",
+                self.peek_token_ref().span.start
+            );
+        }
+        Ok(AlterStatistics {
+            if_exists,
+            name,
+            operation,
+        })
+    }
+
     /// Parse a [Statement::AlterTable]
     pub fn parse_alter_table(
         &mut self,
@@ -12783,12 +12829,16 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_set_statistics(&mut self) -> Result<AlterColumnOperation, ParserError> {
-        let target = if self.parse_keyword(Keyword::DEFAULT) {
-            None
-        } else {
-            Some(self.parse_signed_integer()?)
-        };
+        let target = self.parse_statistics_target()?;
         Ok(AlterColumnOperation::SetStatistics { target })
+    }
+
+    fn parse_statistics_target(&mut self) -> Result<Option<i64>, ParserError> {
+        if self.parse_keyword(Keyword::DEFAULT) {
+            Ok(None)
+        } else {
+            self.parse_signed_integer().map(Some)
+        }
     }
 
     /// Parse an `ALTER [ MATERIALIZED ] VIEW` statement.
@@ -15622,6 +15672,29 @@ impl<'a> Parser<'a> {
             }
             _ => self.expected("identifier", next_token),
         }
+    }
+
+    /// Parse a PostgreSQL identifier token for contexts where single-quoted
+    /// string literals must not be accepted as identifiers.
+    fn parse_pg_identifier_strict(&mut self) -> Result<Ident, ParserError> {
+        let next_token = self.next_token();
+        match next_token.token {
+            Token::Word(w) => Ok(w.into_ident(next_token.span)),
+            Token::DoubleQuotedString(s) => {
+                Ok(Ident::with_quote_and_span('\"', next_token.span, s))
+            }
+            _ => self.expected("identifier", next_token),
+        }
+    }
+
+    /// Parse a PostgreSQL object name for contexts that disallow single-quoted
+    /// identifier parts.
+    fn parse_pg_object_name_strict(&mut self) -> Result<ObjectName, ParserError> {
+        let mut parts = vec![ObjectNamePart::Identifier(self.parse_pg_identifier_strict()?)];
+        while self.consume_token(&Token::Period) {
+            parts.push(ObjectNamePart::Identifier(self.parse_pg_identifier_strict()?));
+        }
+        Ok(ObjectName(parts))
     }
 
     /// On BigQuery, hyphens are permitted in unquoted identifiers inside of a FROM or

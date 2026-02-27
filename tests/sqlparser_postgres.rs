@@ -15239,6 +15239,119 @@ fn parse_create_statistics() {
 }
 
 #[test]
+fn parse_alter_statistics() {
+    let dialects = pg_and_generic();
+    let stmt = dialects.verified_stmt(r#"ALTER STATISTICS public."old" RENAME TO "new""#);
+    assert_eq!(stmt.span(), Span::new((1, 18).into(), (1, 46).into()));
+    assert_eq!(
+        stmt,
+        Statement::AlterStatistics(AlterStatistics {
+            if_exists: false,
+            name: ObjectName::from(vec![Ident::new("public"), Ident::with_quote('"', "old")]),
+            operation: AlterStatisticsOperation::RenameTo {
+                new_name: ObjectName::from(vec![Ident::with_quote('"', "new")]),
+            },
+        })
+    );
+
+    for (sql, operation) in [
+        (
+            "ALTER STATISTICS s OWNER TO CURRENT_USER",
+            AlterStatisticsOperation::OwnerTo(Owner::CurrentUser),
+        ),
+        (
+            r#"ALTER STATISTICS s OWNER TO "new_owner""#,
+            AlterStatisticsOperation::OwnerTo(Owner::Ident(Ident::with_quote('"', "new_owner"))),
+        ),
+        (
+            "ALTER STATISTICS s SET SCHEMA new_schema",
+            AlterStatisticsOperation::SetSchema {
+                schema_name: ObjectName::from(vec![Ident::new("new_schema")]),
+            },
+        ),
+    ] {
+        assert_eq!(
+            dialects.verified_stmt(sql),
+            Statement::AlterStatistics(AlterStatistics {
+                if_exists: false,
+                name: ObjectName::from(vec![Ident::new("s")]),
+                operation,
+            })
+        );
+    }
+
+    for (sql, canonical, if_exists, target) in [
+        (
+            "ALTER STATISTICS IF EXISTS s SET STATISTICS 0",
+            "ALTER STATISTICS IF EXISTS s SET STATISTICS 0",
+            true,
+            AlterStatisticsTarget::Value(0),
+        ),
+        (
+            "ALTER STATISTICS s SET STATISTICS -1",
+            "ALTER STATISTICS s SET STATISTICS -1",
+            false,
+            AlterStatisticsTarget::Value(-1),
+        ),
+        (
+            "ALTER STATISTICS s SET STATISTICS +5",
+            "ALTER STATISTICS s SET STATISTICS 5",
+            false,
+            AlterStatisticsTarget::Value(5),
+        ),
+        (
+            "ALTER STATISTICS s SET STATISTICS DEFAULT",
+            "ALTER STATISTICS s SET STATISTICS DEFAULT",
+            false,
+            AlterStatisticsTarget::Default,
+        ),
+    ] {
+        assert_eq!(
+            dialects.one_statement_parses_to(sql, canonical),
+            Statement::AlterStatistics(AlterStatistics {
+                if_exists,
+                name: ObjectName::from(vec![Ident::new("s")]),
+                operation: AlterStatisticsOperation::SetStatistics { target },
+            })
+        );
+    }
+}
+
+#[test]
+fn parse_alter_statistics_syntax_errors() {
+    for dialect in [&PostgreSqlDialect {} as &dyn Dialect, &GenericDialect {}] {
+        for sql in [
+            "ALTER STATISTICS 's' SET STATISTICS 0",
+            "ALTER STATISTICS public.'s' SET STATISTICS 0",
+            "ALTER STATISTICS s SET STATISTICS",
+            "ALTER STATISTICS s SET STATISTICS 1.5",
+            "ALTER STATISTICS s SET STATISTICS '5'",
+            "ALTER STATISTICS s SET STATISTICS 1 + 2",
+            "ALTER STATISTICS IF EXISTS s RENAME TO new_name",
+            "ALTER STATISTICS IF EXISTS s OWNER TO CURRENT_USER",
+            "ALTER STATISTICS IF EXISTS s SET SCHEMA new_schema",
+            "ALTER STATISTICS s",
+            "ALTER STATISTICS s OWNER TO 'new_owner'",
+            "ALTER STATISTICS s RENAME TO schema.new_name",
+            "ALTER STATISTICS s SET SCHEMA new_schema.other",
+        ] {
+            assert!(
+                matches!(
+                    Parser::parse_sql(dialect, sql),
+                    Err(ParserError::ParserError(_))
+                ),
+                "{sql}"
+            );
+        }
+    }
+
+    assert!(matches!(
+        Parser::parse_sql(&MySqlDialect {}, "ALTER STATISTICS s SET STATISTICS 0"),
+        Err(ParserError::ParserError(_))
+    ));
+}
+
+#[test]
 fn parse_alter_column_set_statistics() {
     for (sql, canonical, target) in [
         (

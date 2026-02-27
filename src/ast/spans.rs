@@ -29,10 +29,11 @@ use crate::tokenizer::Span;
 
 use super::{
     comments, dcl::SecondaryRoles, value::ValueWithSpan, AccessExpr, AlterColumnOperation,
-    AlterGenericOption, AlterIndexOperation, AlterServer, AlterServerOperation,
-    AlterTableOperation, AlterTrigger, AlterTriggerOperation, AlterView, AlterViewOperation,
-    Analyze, Array, Assignment, AssignmentTarget, AttachedToken, BeginEndStatements, CaseStatement,
-    CloseCursor, ClusteredIndex, ColumnDef, ColumnOption, ColumnOptionDef,
+    AlterGenericOption, AlterIndexOperation, AlterServer, AlterServerOperation, AlterStatistics,
+    AlterStatisticsOperation, AlterTableOperation, AlterTrigger, AlterTriggerOperation, AlterView,
+    AlterViewOperation, Analyze, Array, Assignment, AssignmentTarget, AttachedToken,
+    BeginEndStatements, CaseStatement, CloseCursor, ClusteredIndex, ColumnDef, ColumnOption,
+    ColumnOptionDef,
     ConditionalStatementBlock, ConditionalStatements, ConflictTarget, ConnectByKind,
     ConstraintCharacteristics, CopySource, CreateIndex, CreateRule, CreateRuleAction, CreateTable,
     CreateTableOptions, CreateUserMapping, Cte, CteCycleClause, CteSearchClause, Delete, DoOption,
@@ -462,6 +463,7 @@ impl Spanned for Statement {
             Statement::AlterTable(alter_table) => alter_table.span(),
             Statement::AlterIndex { name, operation } => name.span().union(&operation.span()),
             Statement::AlterView(alter_view) => alter_view.span(),
+            Statement::AlterStatistics(alter_statistics) => alter_statistics.span(),
             // These statements need to be implemented
             Statement::AlterFunction { .. } => Span::empty(),
             Statement::AlterType { .. } => Span::empty(),
@@ -1016,6 +1018,23 @@ impl Spanned for Analyze {
 impl Spanned for RefreshMaterializedView {
     fn span(&self) -> Span {
         self.name.span()
+    }
+}
+
+/// # Partial span
+///
+/// Includes the object name and any identifier in the operation. The keywords
+/// and statistics target do not track their spans.
+impl Spanned for AlterStatistics {
+    fn span(&self) -> Span {
+        let operation_span = match &self.operation {
+            AlterStatisticsOperation::RenameTo { new_name } => new_name.span(),
+            AlterStatisticsOperation::SetSchema { schema_name } => schema_name.span(),
+            AlterStatisticsOperation::OwnerTo(super::Owner::Ident(ident)) => ident.span,
+            AlterStatisticsOperation::OwnerTo(_)
+            | AlterStatisticsOperation::SetStatistics { .. } => Span::empty(),
+        };
+        self.name.span().union(&operation_span)
     }
 }
 
