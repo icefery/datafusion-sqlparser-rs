@@ -1589,7 +1589,7 @@ pub enum TableFactor {
         with_ordinality: bool,
     },
     /// The `JSON_TABLE` table-valued function.
-    /// Part of the SQL standard, but implemented only by MySQL, Oracle, and DB2.
+    /// Part of the SQL standard and supported by PostgreSQL, MySQL, Oracle, and DB2.
     ///
     /// <https://modern-sql.com/blog/2017-06/whats-new-in-sql-2016#json_table>
     /// <https://dev.mysql.com/doc/refman/8.0/en/json-table-functions.html#function_json-table>
@@ -1614,6 +1614,9 @@ pub enum TableFactor {
         columns: Vec<JsonTableColumn>,
         /// The alias for the table.
         alias: Option<TableAlias>,
+        /// Optional table-level `ON ERROR` behavior.
+        #[cfg_attr(feature = "serde", serde(default))]
+        on_error: Option<JsonTableOnErrorHandling>,
     },
     /// The MSSQL's `OPENJSON` table-valued function.
     ///
@@ -2405,12 +2408,17 @@ impl fmt::Display for TableFactor {
                 json_path,
                 columns,
                 alias,
+                on_error,
             } => {
                 write!(
                     f,
-                    "JSON_TABLE({json_expr}, {json_path} COLUMNS({columns}))",
+                    "JSON_TABLE({json_expr}, {json_path} COLUMNS({columns})",
                     columns = display_comma_separated(columns)
                 )?;
+                if let Some(on_error) = on_error {
+                    write!(f, " {on_error} ON ERROR")?;
+                }
+                write!(f, ")")?;
                 if let Some(alias) = alias {
                     write!(f, " {alias}")?;
                 }
@@ -4253,6 +4261,26 @@ impl fmt::Display for JsonTableColumnErrorHandling {
                 write!(f, "DEFAULT {json_string}")
             }
             JsonTableColumnErrorHandling::Error => write!(f, "ERROR"),
+        }
+    }
+}
+
+/// Table-level `ON ERROR` handling in `JSON_TABLE`.
+#[derive(Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
+#[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum JsonTableOnErrorHandling {
+    /// `ERROR ON ERROR`.
+    Error,
+    /// `EMPTY ARRAY ON ERROR` (also spelled `EMPTY ON ERROR`).
+    EmptyArray,
+}
+
+impl fmt::Display for JsonTableOnErrorHandling {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            JsonTableOnErrorHandling::Error => write!(f, "ERROR"),
+            JsonTableOnErrorHandling::EmptyArray => write!(f, "EMPTY ARRAY"),
         }
     }
 }

@@ -18541,6 +18541,11 @@ impl<'a> Parser<'a> {
             self.expect_token(&Token::LParen)?;
             let columns = self.parse_comma_separated(Parser::parse_json_table_column_def)?;
             self.expect_token(&Token::RParen)?;
+            let on_error = if dialect_of!(self is PostgreSqlDialect | GenericDialect) {
+                self.parse_json_table_on_error_handling()?
+            } else {
+                None
+            };
             self.expect_token(&Token::RParen)?;
             let alias = self.maybe_parse_table_alias()?;
             Ok(TableFactor::JsonTable {
@@ -18548,6 +18553,7 @@ impl<'a> Parser<'a> {
                 json_path,
                 columns,
                 alias,
+                on_error,
             })
         } else if self.parse_keyword_with_tokens(Keyword::OPENJSON, &[Token::LParen]) {
             self.prev_token();
@@ -19310,6 +19316,22 @@ impl<'a> Parser<'a> {
             None
         };
         Ok(TableVersion::Changes { changes, at, end })
+    }
+
+    /// Parse table-level `{ ERROR | EMPTY [ARRAY] } ON ERROR` in `JSON_TABLE`.
+    fn parse_json_table_on_error_handling(
+        &mut self,
+    ) -> Result<Option<JsonTableOnErrorHandling>, ParserError> {
+        let res = if self.parse_keyword(Keyword::ERROR) {
+            JsonTableOnErrorHandling::Error
+        } else if self.parse_keyword(Keyword::EMPTY) {
+            self.parse_keyword(Keyword::ARRAY);
+            JsonTableOnErrorHandling::EmptyArray
+        } else {
+            return Ok(None);
+        };
+        self.expect_keywords(&[Keyword::ON, Keyword::ERROR])?;
+        Ok(Some(res))
     }
 
     /// Parses MySQL's JSON_TABLE column definition.

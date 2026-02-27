@@ -8079,6 +8079,29 @@ fn parse_table_function() {
 }
 
 #[test]
+fn parse_json_table_dialect_boundaries() {
+    let select =
+        verified_only_select("SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$')) AS jt");
+    assert!(matches!(
+        &select.from[0].relation,
+        TableFactor::JsonTable { on_error: None, .. }
+    ));
+
+    let sql = "SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$') ERROR ON ERROR) AS jt";
+    let other_dialects =
+        all_dialects_except(|d| d.is::<PostgreSqlDialect>() || d.is::<GenericDialect>());
+    for dialect in other_dialects.dialects {
+        assert!(
+            matches!(
+                Parser::parse_sql(dialect.as_ref(), sql),
+                Err(ParserError::ParserError(_))
+            ),
+            "{sql} in {dialect:?}"
+        );
+    }
+}
+
+#[test]
 fn parse_select_with_alias_and_column_defs() {
     let sql = r#"SELECT * FROM jsonb_to_record('{"a": "x", "b": 2}'::JSONB) AS x (a TEXT, b INT)"#;
     let select = verified_only_select(sql);

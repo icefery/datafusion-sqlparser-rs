@@ -4452,6 +4452,103 @@ fn parse_json_table_is_not_reserved() {
 }
 
 #[test]
+fn parse_postgres_json_table_on_error() {
+    let dialects = pg_and_generic();
+    let select = dialects.verified_only_select(
+        "SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$' ERROR ON ERROR) ERROR ON ERROR) AS jt",
+    );
+    let TableFactor::JsonTable {
+        columns,
+        alias,
+        on_error,
+        ..
+    } = &select.from[0].relation
+    else {
+        panic!("Expected JSON_TABLE");
+    };
+    assert_eq!(*on_error, Some(JsonTableOnErrorHandling::Error));
+    assert_eq!(*alias, table_alias(true, "jt"));
+    assert!(matches!(
+        columns.as_slice(),
+        [JsonTableColumn::Named(JsonTableNamedColumn {
+            on_error: Some(JsonTableColumnErrorHandling::Error),
+            ..
+        })]
+    ));
+
+    let select = dialects.verified_only_select_with_canonical(
+        "SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS (a INT PATH '$') EMPTY ON ERROR) jt",
+        "SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$') EMPTY ARRAY ON ERROR) jt",
+    );
+    assert!(matches!(
+        &select.from[0].relation,
+        TableFactor::JsonTable {
+            on_error: Some(JsonTableOnErrorHandling::EmptyArray),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn parse_postgres_json_table_invalid_on_error() {
+    for suffix in [
+        "ERROR)",
+        "ERROR ON EMPTY)",
+        "EMPTY OBJECT ON ERROR)",
+        "NULL ON ERROR)",
+        "ERROR ON ERROR EMPTY ARRAY ON ERROR)",
+        ") ERROR ON ERROR",
+    ] {
+        let sql = format!(
+            "SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$') {suffix}"
+        );
+        for dialect in pg_and_generic().dialects {
+            assert!(
+                matches!(
+                    Parser::parse_sql(dialect.as_ref(), &sql),
+                    Err(ParserError::ParserError(_))
+                ),
+                "{sql} in {dialect:?}"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "json_example")]
+#[test]
+fn json_table_on_error_serde_compatibility() {
+    let select = pg().verified_only_select(
+        "SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$') ERROR ON ERROR) AS jt",
+    );
+    let relation = &select.from[0].relation;
+    let TableFactor::JsonTable {
+        json_expr,
+        json_path,
+        columns,
+        alias,
+        ..
+    } = relation
+    else {
+        panic!("Expected JSON_TABLE");
+    };
+    let legacy_json = serde_json::json!({ "JsonTable": {
+        "json_expr": json_expr,
+        "json_path": json_path,
+        "columns": columns,
+        "alias": alias,
+    }});
+    let legacy_relation: TableFactor = serde_json::from_value(legacy_json).unwrap();
+    let legacy_select = pg().verified_only_select(
+        "SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$')) AS jt",
+    );
+    assert_eq!(legacy_relation, legacy_select.from[0].relation);
+
+    let json = serde_json::to_value(relation).unwrap();
+    let round_trip: TableFactor = serde_json::from_value(json).unwrap();
+    assert_eq!(&round_trip, relation);
+}
+
+#[test]
 fn test_composite_value() {
     let sql = "SELECT (on_hand.item).name FROM on_hand WHERE (on_hand.item).price > 9";
     let select = pg().verified_only_select(sql);

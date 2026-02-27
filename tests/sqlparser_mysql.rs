@@ -4031,6 +4031,7 @@ fn parse_json_table() {
                 }),
             ],
             alias: table_alias(true, "t"),
+            on_error: None,
         }
     );
 }
