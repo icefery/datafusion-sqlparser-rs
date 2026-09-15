@@ -5168,8 +5168,10 @@ fn parse_create_table_as_table() {
     let expected_query1 = Box::new(Query {
         with: None,
         body: Box::new(SetExpr::Table(Box::new(Table {
+            only: false,
             table_name: Some(Ident::new("old_table")),
             schema_name: None,
+            with_asterisk: false,
         }))),
         order_by: None,
         limit_clause: None,
@@ -5194,8 +5196,10 @@ fn parse_create_table_as_table() {
     let expected_query2 = Box::new(Query {
         with: None,
         body: Box::new(SetExpr::Table(Box::new(Table {
+            only: false,
             table_name: Some(Ident::new("old_table")),
             schema_name: Some(Ident::new("schema_name")),
+            with_asterisk: false,
         }))),
         order_by: None,
         limit_clause: None,
@@ -24076,8 +24080,10 @@ fn parse_table_statement() {
     assert_eq!(
         *query.body,
         SetExpr::Table(Box::new(Table {
+            only: false,
             table_name: Some(Ident::new("t")),
             schema_name: None,
+            with_asterisk: false,
         }))
     );
     all_dialects().verified_stmt("TABLE s.t");

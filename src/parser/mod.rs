@@ -17623,21 +17623,34 @@ impl<'a> Parser<'a> {
         Ok(clauses)
     }
 
-    /// Parse `CREATE TABLE x AS TABLE y`
+    /// Parse the table reference of a `TABLE` query.
     pub fn parse_as_table(&mut self) -> Result<Table, ParserError> {
-        let first_name = self.parse_identifier()?;
-        if self.consume_token(&Token::Period) {
-            let second_name = self.parse_identifier()?;
-            Ok(Table {
-                table_name: Some(second_name),
-                schema_name: Some(first_name),
-            })
-        } else {
-            Ok(Table {
-                table_name: Some(first_name),
-                schema_name: None,
-            })
+        let postgres = dialect_of!(self is PostgreSqlDialect);
+        let generic = dialect_of!(self is GenericDialect);
+        let only = (postgres || generic)
+            && self.peek_keyword(Keyword::ONLY)
+            // Generic also accepts ONLY as an unquoted table or schema name.
+            && (postgres
+                || match &self.peek_nth_token_ref(1).token {
+                    Token::Word(w) => !crate::keywords::RESERVED_FOR_TABLE_ALIAS.contains(&w.keyword),
+                    Token::SingleQuotedString(_) | Token::DoubleQuotedString(_) => true,
+                    _ => false,
+                });
+        if only {
+            self.advance_token();
         }
+        let first_name = self.parse_identifier()?;
+        let (table_name, schema_name) = if self.consume_token(&Token::Period) {
+            (self.parse_identifier()?, Some(first_name))
+        } else {
+            (first_name, None)
+        };
+        Ok(Table {
+            only,
+            table_name: Some(table_name),
+            schema_name,
+            with_asterisk: (postgres || generic) && self.consume_token(&Token::Mul),
+        })
     }
 
     /// Parse a `SET ROLE` statement. Expects SET to be consumed already.
