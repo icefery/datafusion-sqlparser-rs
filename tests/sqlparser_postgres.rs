@@ -16796,7 +16796,7 @@ fn parse_explain_table_query() {
 
 #[test]
 fn parse_table_command() {
-    pg().verified_stmt("TABLE customers ORDER BY contact_name LIMIT 1");
-    pg().verified_stmt("TABLE ONLY customers");
-    pg().verified_stmt("TABLE customers *");
+    pg_and_generic().verified_stmt("TABLE customers ORDER BY contact_name LIMIT 1");
+    pg_and_generic().verified_stmt("TABLE ONLY customers");
+    pg_and_generic().verified_stmt("TABLE customers *");
 }
