@@ -279,6 +279,7 @@ impl Spanned for Values {
 /// - [Statement::CreateCollation]
 /// - [Statement::AlterCollation]
 /// - [Statement::AlterExtension]
+/// - [Statement::AlterDomain]
 /// - [Statement::Fetch]
 /// - [Statement::Flush]
 /// - [Statement::Discard]
@@ -420,6 +421,7 @@ impl Spanned for Statement {
             Statement::AlterType { .. } => Span::empty(),
             Statement::AlterCollation { .. } => Span::empty(),
             Statement::AlterExtension { .. } => Span::empty(),
+            Statement::AlterDomain { .. } => Span::empty(),
             Statement::AlterOperator { .. } => Span::empty(),
             Statement::AlterOperatorFamily { .. } => Span::empty(),
             Statement::AlterOperatorClass { .. } => Span::empty(),
