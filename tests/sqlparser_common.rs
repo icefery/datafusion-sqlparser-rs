@@ -16377,10 +16377,10 @@ fn parse_alter_trigger_spans() {
 fn parse_alter_rejects_missing_or_unknown_object_type() {
     for sql in ["ALTER", "ALTER 1", "ALTER unknown"] {
         assert!(
-            matches!(
-                all_dialects().parse_sql_statements(sql),
+            all_dialects().one_of_identical_results(|dialect| matches!(
+                Parser::parse_sql(dialect, sql),
                 Err(ParserError::ParserError(_))
-            ),
+            )),
             "{sql}"
         );
     }

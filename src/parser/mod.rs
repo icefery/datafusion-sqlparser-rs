@@ -22753,17 +22753,21 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// Parse the sequence options shared by `CREATE SEQUENCE` and identity
-    /// columns. The options form an unordered list, each allowed at most once.
+    /// Parse the sequence options shared by `CREATE SEQUENCE`, `ALTER SEQUENCE`
+    /// and identity columns. The options form an unordered list, each allowed
+    /// at most once.
     ///
-    /// `AS <data_type>` and `OWNED BY` are options of `CREATE SEQUENCE` only, so
-    /// `allow_type_and_owner` gates them off for an identity column.
+    /// `AS <data_type>` and `OWNED BY` are not options of an identity column, so
+    /// `allow_type_and_owner` gates them off there.
     fn parse_sequence_options(
         &mut self,
         allow_type_and_owner: bool,
     ) -> Result<Vec<SequenceOptions>, ParserError> {
         let mut sequence_options: Vec<SequenceOptions> = vec![];
-        while let Some((option, name)) = self.parse_sequence_option(allow_type_and_owner)? {
+        let allow_restart = dialect_of!(self is PostgreSqlDialect | GenericDialect);
+        while let Some((option, name)) =
+            self.parse_sequence_option(allow_type_and_owner, allow_restart)?
+        {
             if sequence_options
                 .iter()
                 .any(|seen| discriminant(seen) == discriminant(&option))
@@ -22783,6 +22787,7 @@ impl<'a> Parser<'a> {
     fn parse_sequence_option(
         &mut self,
         allow_type_and_owner: bool,
+        allow_restart: bool,
     ) -> Result<Option<(SequenceOptions, &'static str)>, ParserError> {
         let parsed = if self.parse_keyword(Keyword::INCREMENT) {
             //[ INCREMENT [ BY ] increment ]
@@ -22814,6 +22819,14 @@ impl<'a> Parser<'a> {
                 SequenceOptions::StartWith(self.parse_number()?, with),
                 "START",
             )
+        } else if allow_restart && self.parse_keyword(Keyword::RESTART) {
+            let with = self.parse_keyword(Keyword::WITH);
+            let restart = if with {
+                Some(self.parse_number()?)
+            } else {
+                self.maybe_parse(|parser| parser.parse_number())?
+            };
+            (SequenceOptions::Restart(restart, with), "RESTART")
         } else if self.parse_keyword(Keyword::CACHE) {
             //[ CACHE cache ]
             (SequenceOptions::Cache(self.parse_number()?), "CACHE")
@@ -22871,7 +22884,7 @@ impl<'a> Parser<'a> {
             return Ok(Some(AlterIdentityOption::SetGenerated(generated_as)));
         }
         if self.parse_keyword(Keyword::SET) {
-            if let Some((option, _)) = self.parse_sequence_option(false)? {
+            if let Some((option, _)) = self.parse_sequence_option(false, false)? {
                 return Ok(Some(AlterIdentityOption::Set(option)));
             }
             self.prev_token();
