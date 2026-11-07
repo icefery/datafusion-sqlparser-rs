@@ -4067,6 +4067,11 @@ pub enum Statement {
     /// See [PostgreSQL](https://www.postgresql.org/docs/current/sql-alterserver.html)
     AlterServer(AlterServer),
     /// ```sql
+    /// ALTER SEQUENCE
+    /// ```
+    /// See [PostgreSQL](https://www.postgresql.org/docs/current/sql-altersequence.html)
+    AlterSequence(AlterSequence),
+    /// ```sql
     /// ALTER OPERATOR
     /// ```
     /// See [PostgreSQL](https://www.postgresql.org/docs/current/sql-alteroperator.html)
@@ -5929,6 +5934,7 @@ impl fmt::Display for Statement {
             Statement::AlterExtension(alter_extension) => write!(f, "{alter_extension}"),
             Statement::AlterDomain(alter_domain) => write!(f, "{alter_domain}"),
             Statement::AlterServer(alter_server) => write!(f, "{alter_server}"),
+            Statement::AlterSequence(alter_sequence) => write!(f, "{alter_sequence}"),
             Statement::AlterOperator(alter_operator) => write!(f, "{alter_operator}"),
             Statement::AlterOperatorFamily(alter_operator_family) => {
                 write!(f, "{alter_operator_family}")
@@ -6869,6 +6875,58 @@ impl fmt::Display for SequenceOptions {
             }
             SequenceOptions::OwnedBy(None) => {
                 write!(f, " OWNED BY NONE")
+            }
+        }
+    }
+}
+
+/// ALTER SEQUENCE statement.
+///
+/// [PostgreSQL Documentation](https://www.postgresql.org/docs/current/sql-altersequence.html)
+#[derive(Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
+pub struct AlterSequence {
+    /// `IF EXISTS` flag.
+    pub if_exists: bool,
+    /// Name of the sequence being altered.
+    pub name: ObjectName,
+    /// The operation to perform on the sequence.
+    pub operation: AlterSequenceOperation,
+}
+
+/// Operations supported by `ALTER SEQUENCE`.
+#[derive(Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
+pub enum AlterSequenceOperation {
+    /// Move the sequence to another schema.
+    ///
+    /// ```sql
+    /// ALTER SEQUENCE name SET SCHEMA new_schema
+    /// ```
+    SetSchema {
+        /// Target schema name.
+        schema_name: ObjectName,
+    },
+}
+
+impl fmt::Display for AlterSequence {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        if self.if_exists {
+            write!(f, "ALTER SEQUENCE IF EXISTS {}", self.name)?;
+        } else {
+            write!(f, "ALTER SEQUENCE {}", self.name)?;
+        }
+        write!(f, " {}", self.operation)
+    }
+}
+
+impl fmt::Display for AlterSequenceOperation {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            AlterSequenceOperation::SetSchema { schema_name } => {
+                write!(f, "SET SCHEMA {schema_name}")
             }
         }
     }
@@ -13075,6 +13133,12 @@ impl From<AlterExtension> for Statement {
 impl From<AlterDomain> for Statement {
     fn from(a: AlterDomain) -> Self {
         Self::AlterDomain(a)
+    }
+}
+
+impl From<AlterSequence> for Statement {
+    fn from(a: AlterSequence) -> Self {
+        Self::AlterSequence(a)
     }
 }
 
