@@ -16846,6 +16846,10 @@ fn parse_table_command() {
 #[test]
 fn parse_alter_sequence() {
     let dialects = pg_and_generic();
+    dialects.verified_stmt("ALTER SEQUENCE s SET LOGGED");
+    dialects.verified_stmt("ALTER SEQUENCE IF EXISTS s SET LOGGED");
+    dialects.verified_stmt("ALTER SEQUENCE s SET UNLOGGED");
+    dialects.verified_stmt("ALTER SEQUENCE IF EXISTS s SET UNLOGGED");
     dialects.verified_stmt("ALTER SEQUENCE s RENAME TO s2");
     dialects.verified_stmt("ALTER SEQUENCE IF EXISTS s RENAME TO s2");
     dialects.verified_stmt("ALTER SEQUENCE s SET SCHEMA other");
@@ -16871,6 +16875,15 @@ fn parse_alter_sequence_ast() {
         .parse_sql_statements("ALTER SEQUENCE s SET SCHEMA other")
         .unwrap();
     assert_eq!(statements[0].span(), Span::empty());
+    assert_eq!(
+        pg().parse_sql_statements("ALTER SEQUENCE s SET UNLOGGED")
+            .unwrap(),
+        vec![Statement::AlterSequence(AlterSequence {
+            if_exists: false,
+            name: ObjectName::from(vec!["s".into()]),
+            operation: AlterSequenceOperation::SetUnlogged,
+        })]
+    );
 }
 
 #[test]

@@ -13294,7 +13294,11 @@ impl<'a> Parser<'a> {
         let if_exists = self.parse_keywords(&[Keyword::IF, Keyword::EXISTS]);
         let name = self.parse_object_name(false)?;
 
-        let operation = if self.parse_keywords(&[Keyword::RENAME, Keyword::TO]) {
+        let operation = if self.parse_keywords(&[Keyword::SET, Keyword::LOGGED]) {
+            AlterSequenceOperation::SetLogged
+        } else if self.parse_keywords(&[Keyword::SET, Keyword::UNLOGGED]) {
+            AlterSequenceOperation::SetUnlogged
+        } else if self.parse_keywords(&[Keyword::RENAME, Keyword::TO]) {
             AlterSequenceOperation::RenameTo {
                 new_name: self.parse_identifier()?,
             }
@@ -13304,7 +13308,7 @@ impl<'a> Parser<'a> {
             }
         } else {
             self.expected_ref(
-                "RENAME TO or SET SCHEMA after the sequence name",
+                "RENAME TO, SET LOGGED, SET UNLOGGED, or SET SCHEMA after the sequence name",
                 self.peek_token_ref(),
             )?
         };
