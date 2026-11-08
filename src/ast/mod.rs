@@ -6900,6 +6900,15 @@ pub struct AlterSequence {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
 pub enum AlterSequenceOperation {
+    /// Rename the sequence.
+    ///
+    /// ```sql
+    /// ALTER SEQUENCE name RENAME TO new_name
+    /// ```
+    RenameTo {
+        /// New sequence name.
+        new_name: Ident,
+    },
     /// Move the sequence to another schema.
     ///
     /// ```sql
@@ -6925,6 +6934,7 @@ impl fmt::Display for AlterSequence {
 impl fmt::Display for AlterSequenceOperation {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            AlterSequenceOperation::RenameTo { new_name } => write!(f, "RENAME TO {new_name}"),
             AlterSequenceOperation::SetSchema { schema_name } => {
                 write!(f, "SET SCHEMA {schema_name}")
             }

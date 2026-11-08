@@ -16846,6 +16846,8 @@ fn parse_table_command() {
 #[test]
 fn parse_alter_sequence() {
     let dialects = pg_and_generic();
+    dialects.verified_stmt("ALTER SEQUENCE s RENAME TO s2");
+    dialects.verified_stmt("ALTER SEQUENCE IF EXISTS s RENAME TO s2");
     dialects.verified_stmt("ALTER SEQUENCE s SET SCHEMA other");
     dialects.verified_stmt("ALTER SEQUENCE IF EXISTS s SET SCHEMA other");
     dialects.verified_stmt("ALTER SEQUENCE s SET SCHEMA a.b");
@@ -16878,6 +16880,8 @@ fn parse_alter_sequence_errors() {
         "ALTER SEQUENCE s",
         "ALTER SEQUENCE s SET",
         "ALTER SEQUENCE s SET SCHEMA",
+        "ALTER SEQUENCE s RENAME TO",
+        "ALTER SEQUENCE s OWNER TO current_user",
     ] {
         assert!(
             matches!(
