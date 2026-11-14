@@ -2691,9 +2691,9 @@ fn parse_pg_on_conflict() {
             assert_eq!(
                 OnConflictAction::DoUpdate(DoUpdate {
                     assignments: vec![Assignment {
-                        target: AssignmentTarget::ColumnName(ObjectName::from(
-                            vec!["dname".into()]
-                        )),
+                        target: AssignmentTarget::ColumnName(
+                            ObjectName::from(vec!["dname".into()]).into()
+                        ),
                         value: Expr::CompoundIdentifier(vec!["EXCLUDED".into(), "dname".into()])
                     },],
                     selection: None
@@ -2731,18 +2731,18 @@ fn parse_pg_on_conflict() {
                 OnConflictAction::DoUpdate(DoUpdate {
                     assignments: vec![
                         Assignment {
-                            target: AssignmentTarget::ColumnName(ObjectName::from(vec![
-                                "dname".into()
-                            ])),
+                            target: AssignmentTarget::ColumnName(
+                                ObjectName::from(vec!["dname".into()]).into()
+                            ),
                             value: Expr::CompoundIdentifier(vec![
                                 "EXCLUDED".into(),
                                 "dname".into()
                             ])
                         },
                         Assignment {
-                            target: AssignmentTarget::ColumnName(ObjectName::from(vec![
-                                "area".into()
-                            ])),
+                            target: AssignmentTarget::ColumnName(
+                                ObjectName::from(vec!["area".into()]).into()
+                            ),
                             value: Expr::CompoundIdentifier(vec!["EXCLUDED".into(), "area".into()])
                         },
                     ],
@@ -2796,9 +2796,9 @@ fn parse_pg_on_conflict() {
             assert_eq!(
                 OnConflictAction::DoUpdate(DoUpdate {
                     assignments: vec![Assignment {
-                        target: AssignmentTarget::ColumnName(ObjectName::from(
-                            vec!["dname".into()]
-                        )),
+                        target: AssignmentTarget::ColumnName(
+                            ObjectName::from(vec!["dname".into()]).into()
+                        ),
                         value: Expr::Value(
                             (Value::Placeholder("$1".to_string())).with_empty_span()
                         )
@@ -2843,9 +2843,9 @@ fn parse_pg_on_conflict() {
             assert_eq!(
                 OnConflictAction::DoUpdate(DoUpdate {
                     assignments: vec![Assignment {
-                        target: AssignmentTarget::ColumnName(ObjectName::from(
-                            vec!["dname".into()]
-                        )),
+                        target: AssignmentTarget::ColumnName(
+                            ObjectName::from(vec!["dname".into()]).into()
+                        ),
                         value: Expr::Value(
                             (Value::Placeholder("$1".to_string())).with_empty_span()
                         )
@@ -6815,12 +6815,12 @@ fn test_simple_postgres_insert_with_alias() {
                 }
             }),
             columns: vec![
-                ObjectName::from(Ident {
+                TargetColumn::from(Ident {
                     value: "id".to_string(),
                     quote_style: None,
                     span: Span::empty(),
                 }),
-                ObjectName::from(Ident {
+                TargetColumn::from(Ident {
                     value: "a".to_string(),
                     quote_style: None,
                     span: Span::empty(),
@@ -6898,12 +6898,12 @@ fn test_simple_postgres_insert_with_alias() {
                 }
             }),
             columns: vec![
-                ObjectName::from(Ident {
+                TargetColumn::from(Ident {
                     value: "id".to_string(),
                     quote_style: None,
                     span: Span::empty(),
                 }),
-                ObjectName::from(Ident {
+                TargetColumn::from(Ident {
                     value: "a".to_string(),
                     quote_style: None,
                     span: Span::empty(),
@@ -6983,12 +6983,12 @@ fn test_simple_insert_with_quoted_alias() {
                 }
             }),
             columns: vec![
-                ObjectName::from(Ident {
+                TargetColumn::from(Ident {
                     value: "id".to_string(),
                     quote_style: None,
                     span: Span::empty(),
                 }),
-                ObjectName::from(Ident {
+                TargetColumn::from(Ident {
                     value: "a".to_string(),
                     quote_style: None,
                     span: Span::empty(),
@@ -11077,6 +11077,66 @@ fn parse_insert_overriding() {
             "{sql}"
         );
     }
+}
+
+#[test]
+fn parse_insert_with_subscript_targets_and_index_conflict() {
+    let dialects = pg_and_generic();
+    let statement = dialects.verified_stmt(
+        "INSERT INTO t (arr[1:2]) OVERRIDING SYSTEM VALUE SELECT '{1,2}' \
+         ON CONFLICT(lower(email)) WHERE active DO UPDATE SET arr[3].x = 4 RETURNING id",
+    );
+    let Statement::Insert(Insert {
+        columns,
+        overriding,
+        on:
+            Some(OnInsert::OnConflict(OnConflict {
+                conflict_target:
+                    Some(ConflictTarget::Columns {
+                        columns: conflict_columns,
+                        predicate,
+                    }),
+                action: OnConflictAction::DoUpdate(DoUpdate { assignments, .. }),
+            })),
+        returning,
+        ..
+    }) = statement
+    else {
+        panic!("expected INSERT with an ON CONFLICT index target, got {statement:?}");
+    };
+    assert_eq!(
+        only(columns),
+        TargetColumn {
+            name: Ident::new("arr").into(),
+            access_chain: vec![AccessExpr::Subscript(Subscript::Slice {
+                lower_bound: Some(Expr::value(number("1"))),
+                upper_bound: Some(Expr::value(number("2"))),
+                stride: None,
+            })],
+        }
+    );
+    assert_eq!(overriding, Some(InsertOverriding::System));
+    assert_eq!(
+        only(conflict_columns).column.expr,
+        dialects.verified_expr("lower(email)")
+    );
+    assert_eq!(predicate, Some(Expr::Identifier("active".into())));
+    assert_eq!(
+        only(assignments).target,
+        AssignmentTarget::ColumnName(TargetColumn {
+            name: Ident::new("arr").into(),
+            access_chain: vec![
+                AccessExpr::Subscript(Subscript::Index {
+                    index: Expr::value(number("3")),
+                }),
+                AccessExpr::Dot(Expr::Identifier("x".into())),
+            ],
+        })
+    );
+    assert_eq!(
+        returning,
+        Some(vec![SelectItem::UnnamedExpr(Expr::Identifier("id".into()))])
+    );
 }
 
 #[test]
