@@ -35,10 +35,10 @@ use super::{
     CloseCursor, ClusteredIndex, ColumnDef, ColumnOption, ColumnOptionDef,
     ConditionalStatementBlock, ConditionalStatements, ConflictTarget, ConnectByKind,
     ConstraintCharacteristics, CopySource, CreateIndex, CreateRule, CreateRuleAction, CreateTable,
-    CreateTableOptions, CreateUserMapping, Cte, CteSearchClause, Delete, DoOption, DoStatement,
-    DoUpdate, DropRule, ExceptSelectItem, ExcludeConstraintElement, ExcludeSelectItem, Expr,
-    ExprWithAlias, Fetch, ForValues, FromTable, Function, FunctionArg, FunctionArgExpr,
-    FunctionArgumentClause,
+    CreateTableOptions, CreateUserMapping, Cte, CteCycleClause, CteSearchClause, Delete, DoOption,
+    DoStatement, DoUpdate, DropRule, ExceptSelectItem, ExcludeConstraintElement,
+    ExcludeSelectItem, Expr, ExprWithAlias, Fetch, ForValues, FromTable, Function, FunctionArg,
+    FunctionArgExpr, FunctionArgumentClause,
     FunctionArgumentList, FunctionArguments, GroupByExpr, HavingBound, IfStatement,
     IlikeSelectItem, InTarget, IndexColumn, Insert, Interpolate, InterpolateExpr, Join,
     JoinConstraint, JoinOperator, JsonPath, JsonPathElem, LateralView, LimitClause,
@@ -208,6 +208,7 @@ impl Spanned for Cte {
             materialized: _, // enum
             closing_paren_token,
             search,
+            cycle,
         } = self;
 
         union_spans(
@@ -215,7 +216,8 @@ impl Spanned for Cte {
                 .chain(core::iter::once(query.span()))
                 .chain(from.iter().map(|item| item.span))
                 .chain(core::iter::once(closing_paren_token.0.span))
-                .chain(search.iter().map(|item| item.span())),
+                .chain(search.iter().map(|item| item.span()))
+                .chain(cycle.iter().map(|item| item.span())),
         )
     }
 }
@@ -233,6 +235,24 @@ impl Spanned for CteSearchClause {
                 .iter()
                 .map(|item| item.span)
                 .chain(core::iter::once(sequence_column.span)),
+        )
+    }
+}
+
+impl Spanned for CteCycleClause {
+    fn span(&self) -> Span {
+        let CteCycleClause {
+            columns,
+            mark_column,
+            path_column,
+        } = self;
+
+        union_spans(
+            columns
+                .iter()
+                .map(|item| item.span)
+                .chain(core::iter::once(mark_column.span))
+                .chain(core::iter::once(path_column.span)),
         )
     }
 }
