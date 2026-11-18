@@ -981,6 +981,7 @@ impl Spanned for RefreshMaterializedView {
 /// - [AlterColumnOperation::DropNotNull]
 /// - [AlterColumnOperation::DropDefault]
 /// - [AlterColumnOperation::AddGenerated]
+/// - [AlterColumnOperation::AlterIdentity]
 /// - [AlterColumnOperation::DropIdentity]
 /// - [AlterColumnOperation::SetStorage]
 /// - [AlterColumnOperation::SetStatistics]
@@ -1003,6 +1004,7 @@ impl Spanned for AlterColumnOperation {
                     .chain(using.iter().map(|u| u.span())),
             ),
             AlterColumnOperation::AddGenerated { .. }
+            | AlterColumnOperation::AlterIdentity { .. }
             | AlterColumnOperation::DropIdentity { .. } => Span::empty(),
             AlterColumnOperation::DropExpression { .. } => Span::empty(),
             AlterColumnOperation::SetStorage { .. } => Span::empty(),
