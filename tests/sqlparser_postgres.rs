@@ -16235,3 +16235,22 @@ fn parse_create_view_with_options_and_check_option() {
         "CREATE VIEW bv1 WITH (security_barrier) AS SELECT * FROM b1 WHERE a > 0 WITH CHECK OPTION",
     );
 }
+
+#[test]
+fn parse_alter_table_alter_column_drop_identity() {
+    pg_and_generic().verified_stmt("ALTER TABLE tab ALTER COLUMN id DROP IDENTITY");
+
+    match alter_table_op(
+        pg_and_generic().verified_stmt("ALTER TABLE tab ALTER COLUMN id DROP IDENTITY IF EXISTS"),
+    ) {
+        AlterTableOperation::AlterColumn { column_name, op } => {
+            assert_eq!("id", column_name.to_string());
+            assert_eq!(op, AlterColumnOperation::DropIdentity { if_exists: true });
+        }
+        _ => unreachable!(),
+    }
+
+    assert!(pg()
+        .parse_sql_statements("ALTER TABLE tab ALTER COLUMN id DROP IDENTITY IF")
+        .is_err());
+}
