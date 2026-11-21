@@ -999,6 +999,7 @@ impl Spanned for AlterColumnOperation {
             AlterColumnOperation::DropExpression { .. } => Span::empty(),
             AlterColumnOperation::SetStorage { .. } => Span::empty(),
             AlterColumnOperation::SetStatistics { .. } => Span::empty(),
+            AlterColumnOperation::SetExpression { expr } => expr.span(),
             AlterColumnOperation::GenericOptions { options } => {
                 union_spans(options.iter().map(|option| option.span()))
             }

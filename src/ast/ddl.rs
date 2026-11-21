@@ -1475,6 +1475,14 @@ pub enum AlterColumnOperation {
         /// The statistics target, or `None` for `DEFAULT`.
         target: Option<i64>,
     },
+    /// `SET EXPRESSION AS ( <expr> )`, replacing the expression of a generated
+    /// column.
+    ///
+    /// [PostgreSQL](https://www.postgresql.org/docs/current/sql-altertable.html)
+    SetExpression {
+        /// The new generation expression.
+        expr: Expr,
+    },
     /// `OPTIONS ( [ ADD | SET | DROP ] option ['value'] [, ...] )`, changing the
     /// options of a foreign table column.
     ///
@@ -1550,6 +1558,9 @@ impl fmt::Display for AlterColumnOperation {
                 Some(target) => write!(f, "SET STATISTICS {target}"),
                 None => write!(f, "SET STATISTICS DEFAULT"),
             },
+            AlterColumnOperation::SetExpression { expr } => {
+                write!(f, "SET EXPRESSION AS ({expr})")
+            }
             AlterColumnOperation::GenericOptions { options } => {
                 write!(f, "OPTIONS ({})", display_comma_separated(options))
             }
