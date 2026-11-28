@@ -16783,3 +16783,13 @@ fn parse_group_by_modifier() {
         ));
     }
 }
+
+#[test]
+fn parse_explain_table_query() {
+    match pg().verified_stmt("EXPLAIN TABLE t") {
+        Statement::Explain { statement, .. } => {
+            assert_eq!(statement.to_string(), "TABLE t");
+        }
+        _ => panic!("Unexpected Statement, must be Explain"),
+    }
+}
