@@ -14911,6 +14911,7 @@ fn parse_create_statistics() {
         r#"CREATE STATISTICS IF NOT EXISTS "on" ON a FROM t"#,
         "CREATE STATISTICS ON (a + b) FROM t",
         "CREATE STATISTICS ON lower(a) FROM t",
+        "CREATE STATISTICS s ON (count(*) FILTER (WHERE a > 0)) FROM t",
         "CREATE STATISTICS (ndistinct) ON a, b FROM t",
         "CREATE STATISTICS s ON CAST(a AS INT), EXTRACT(YEAR FROM b), SUBSTRING(c FROM 1 FOR 2), TRIM(d), POSITION('x' IN e), OVERLAY(f PLACING 'x' FROM 1), CEIL(g), FLOOR(h) FROM t",
         "CREATE STATISTICS s ON a, b FROM t alias",
@@ -14942,6 +14943,18 @@ fn parse_create_statistics() {
         ),
         (
             "CREATE STATISTICS s ON row_number() OVER () FROM t",
+            "Expected a column, function call, or parenthesized expression",
+        ),
+        (
+            "CREATE STATISTICS s ON count(*) FILTER (WHERE a > 0) FROM t",
+            "Expected a column, function call, or parenthesized expression",
+        ),
+        (
+            "CREATE STATISTICS s ON percentile_cont(0.5) WITHIN GROUP (ORDER BY a) FROM t",
+            "Expected a column, function call, or parenthesized expression",
+        ),
+        (
+            "CREATE STATISTICS s ON first_value(a) IGNORE NULLS FROM t",
             "Expected a column, function call, or parenthesized expression",
         ),
         (
