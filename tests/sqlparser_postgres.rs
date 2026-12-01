@@ -15179,3 +15179,71 @@ fn parse_alter_column_set_expression() {
         );
     }
 }
+
+#[test]
+fn parse_drop_statistics() {
+    assert_eq!(
+        pg_and_generic().verified_stmt(
+            r#"DROP STATISTICS IF EXISTS accounting.users_uid_creation, public."RoleStats" CASCADE"#,
+        ),
+        Statement::Drop {
+            object_type: ObjectType::Statistics,
+            if_exists: true,
+            names: vec![
+                ObjectName::from(vec![Ident::new("accounting"), Ident::new("users_uid_creation")]),
+                ObjectName::from(vec![Ident::new("public"), Ident::with_quote('"', "RoleStats")]),
+            ],
+            cascade: true,
+            restrict: false,
+            purge: false,
+            temporary: false,
+            table: None,
+        }
+    );
+    pg_and_generic().verified_stmt("DROP STATISTICS stats RESTRICT");
+    pg_and_generic().verified_stmt("DROP STATISTICS stats");
+}
+
+#[test]
+fn parse_drop_statistics_rejects_invalid_syntax() {
+    for (sql, expected) in [
+        ("DROP STATISTICS", "Expected: identifier, found: EOF"),
+        (
+            "DROP STATISTICS IF EXISTS",
+            "Expected: identifier, found: EOF",
+        ),
+        (
+            "DROP STATISTICS stats CASCADE RESTRICT",
+            "Cannot specify both CASCADE and RESTRICT in DROP",
+        ),
+        (
+            "DROP STATISTICS stats RESTRICT CASCADE",
+            "Expected: end of statement, found: CASCADE",
+        ),
+        (
+            "DROP STATISTICS stats PURGE",
+            "Cannot specify TEMPORARY, PURGE, or ON in DROP STATISTICS",
+        ),
+        (
+            "DROP STATISTICS stats ON t",
+            "Cannot specify TEMPORARY, PURGE, or ON in DROP STATISTICS",
+        ),
+    ] {
+        assert_eq!(
+            pg_and_generic().parse_sql_statements(sql),
+            Err(ParserError::ParserError(expected.to_string())),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
+fn parse_drop_statistics_is_dialect_gated() {
+    assert_eq!(
+        all_dialects_where(|d| !d.supports_drop_statistics())
+            .parse_sql_statements("DROP STATISTICS stats"),
+        Err(ParserError::ParserError(
+            "Expected: COLLATION, CONNECTOR, DATABASE, EXTENSION, FOREIGN TABLE, FUNCTION, GROUP, INDEX, OPERATOR, POLICY, PROCEDURE, ROLE, RULE, SCHEMA, SECRET, SEQUENCE, STAGE, TABLE, TRIGGER, TYPE, VIEW, MATERIALIZED VIEW, USER or WAREHOUSE after DROP, found: STATISTICS".to_string()
+        ))
+    );
+}
