@@ -11575,19 +11575,25 @@ impl<'a> Parser<'a> {
             Token::Word(w) if w.keyword == Keyword::CLUSTERED && is_mssql => {
                 self.parse_option_clustered()
             }
-            _ => {
-                let name = ObjectName::from(self.parse_period_separated(|p| p.parse_identifier())?);
-                if self.dialect.supports_sql_option_without_value()
-                    && matches!(self.peek_token_ref().token, Token::Comma | Token::RParen)
-                {
-                    return Ok(SqlOption::Ident(name));
-                }
-                self.expect_token(&Token::Eq)?;
-                let value = self.parse_expr()?;
-
-                Ok(SqlOption::KeyValue { key: name, value })
-            }
+            _ => self.parse_simple_sql_option(),
         }
+    }
+
+    fn parse_sql_option_name(&mut self) -> Result<ObjectName, ParserError> {
+        self.parse_period_separated(Self::parse_identifier)
+            .map(ObjectName::from)
+    }
+
+    fn parse_simple_sql_option(&mut self) -> Result<SqlOption, ParserError> {
+        let key = self.parse_sql_option_name()?;
+        if self.dialect.supports_sql_option_without_value()
+            && matches!(self.peek_token_ref().token, Token::Comma | Token::RParen)
+        {
+            return Ok(SqlOption::Ident(key));
+        }
+        self.expect_token(&Token::Eq)?;
+        let value = self.parse_expr()?;
+        Ok(SqlOption::KeyValue { key, value })
     }
 
     /// Parse a `CLUSTERED` table option (MSSQL-specific syntaxes supported).
@@ -12064,10 +12070,8 @@ impl<'a> Parser<'a> {
                 AlterColumnOperation::GenericOptions {
                     options: self.parse_alter_generic_options()?,
                 }
-            } else if self.parse_keywords(&[Keyword::SET, Keyword::STORAGE]) {
-                AlterColumnOperation::SetStorage {
-                    storage: self.parse_user_defined_type_storage()?,
-                }
+            } else if let Some(op) = self.parse_optional_alter_column_options(true)? {
+                op
             } else if self.dialect.supports_alter_column_set_statistics()
                 && self.parse_keywords(&[Keyword::SET, Keyword::STATISTICS])
             {
@@ -12281,6 +12285,43 @@ impl<'a> Parser<'a> {
         };
         self.advance_token();
         Ok(access_method)
+    }
+
+    fn parse_optional_alter_column_options(
+        &mut self,
+        is_alter_table: bool,
+    ) -> Result<Option<AlterColumnOperation>, ParserError> {
+        let supports_options = self.dialect.supports_alter_column_options();
+        let op = if (is_alter_table || supports_options)
+            && self.parse_keywords(&[Keyword::SET, Keyword::STORAGE])
+        {
+            let storage = if let Some(storage) = self.parse_optional_user_defined_type_storage() {
+                Some(storage)
+            } else if supports_options && self.parse_keyword(Keyword::DEFAULT) {
+                None
+            } else {
+                let expected = if supports_options {
+                    "storage value (plain, external, extended, main, or default)"
+                } else {
+                    "storage value (plain, external, extended, or main)"
+                };
+                return self.expected_ref(expected, self.peek_token_ref());
+            };
+            AlterColumnOperation::SetStorage { storage }
+        } else if !supports_options {
+            return Ok(None);
+        } else if self.parse_keyword_with_tokens(Keyword::SET, &[Token::LParen]) {
+            let options = self.parse_comma_separated(Self::parse_simple_sql_option)?;
+            self.expect_token(&Token::RParen)?;
+            AlterColumnOperation::SetOptions { options }
+        } else if self.parse_keyword(Keyword::RESET) {
+            let options =
+                self.parse_parenthesized(|p| p.parse_comma_separated(Self::parse_sql_option_name))?;
+            AlterColumnOperation::ResetOptions { options }
+        } else {
+            return Ok(None);
+        };
+        Ok(Some(op))
     }
 
     fn parse_set_data_type(&mut self, had_set: bool) -> Result<AlterColumnOperation, ParserError> {
@@ -12737,7 +12778,14 @@ impl<'a> Parser<'a> {
         } else if self.parse_keyword(Keyword::ALTER) {
             let _ = self.parse_keyword(Keyword::COLUMN);
             let column_name = self.parse_identifier()?;
-            let op = if materialized
+            let column_options = if materialized {
+                self.parse_optional_alter_column_options(false)?
+            } else {
+                None
+            };
+            let op = if let Some(op) = column_options {
+                op
+            } else if materialized
                 && self.dialect.supports_alter_column_set_statistics()
                 && self.parse_keywords(&[Keyword::SET, Keyword::STATISTICS])
             {
@@ -12749,10 +12797,12 @@ impl<'a> Parser<'a> {
             } else if self.parse_keywords(&[Keyword::DROP, Keyword::DEFAULT]) {
                 AlterColumnOperation::DropDefault
             } else {
-                return self.expected_ref(
-                    "SET DEFAULT or DROP DEFAULT after ALTER COLUMN",
-                    self.peek_token_ref(),
-                );
+                let expected = if materialized && self.dialect.supports_alter_column_options() {
+                    "SET DEFAULT, DROP DEFAULT, SET (...), RESET (...), or SET STORAGE after ALTER COLUMN"
+                } else {
+                    "SET DEFAULT or DROP DEFAULT after ALTER COLUMN"
+                };
+                return self.expected_ref(expected, self.peek_token_ref());
             };
             AlterViewOperation::AlterColumn { column_name, op }
         } else {
@@ -23036,9 +23086,13 @@ impl<'a> Parser<'a> {
             }
             Some(Keyword::STORAGE) => {
                 self.expect_token(&Token::Eq)?;
-                Ok(UserDefinedTypeSqlDefinitionOption::Storage(
-                    self.parse_user_defined_type_storage()?,
-                ))
+                let Some(storage) = self.parse_optional_user_defined_type_storage() else {
+                    return self.expected_ref(
+                        "storage value (plain, external, extended, or main)",
+                        self.peek_token_ref(),
+                    );
+                };
+                Ok(UserDefinedTypeSqlDefinitionOption::Storage(storage))
             }
             Some(Keyword::LIKE) => {
                 self.expect_token(&Token::Eq)?;
@@ -23087,7 +23141,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Parses `PLAIN`, `EXTERNAL`, `EXTENDED` or `MAIN`.
-    fn parse_user_defined_type_storage(&mut self) -> Result<UserDefinedTypeStorage, ParserError> {
+    fn parse_optional_user_defined_type_storage(&mut self) -> Option<UserDefinedTypeStorage> {
         let storage_keyword = self.parse_one_of_keywords(&[
             Keyword::PLAIN,
             Keyword::EXTERNAL,
@@ -23095,14 +23149,11 @@ impl<'a> Parser<'a> {
             Keyword::MAIN,
         ]);
         match storage_keyword {
-            Some(Keyword::PLAIN) => Ok(UserDefinedTypeStorage::Plain),
-            Some(Keyword::EXTERNAL) => Ok(UserDefinedTypeStorage::External),
-            Some(Keyword::EXTENDED) => Ok(UserDefinedTypeStorage::Extended),
-            Some(Keyword::MAIN) => Ok(UserDefinedTypeStorage::Main),
-            _ => self.expected_ref(
-                "storage value (plain, external, extended, or main)",
-                self.peek_token_ref(),
-            ),
+            Some(Keyword::PLAIN) => Some(UserDefinedTypeStorage::Plain),
+            Some(Keyword::EXTERNAL) => Some(UserDefinedTypeStorage::External),
+            Some(Keyword::EXTENDED) => Some(UserDefinedTypeStorage::Extended),
+            Some(Keyword::MAIN) => Some(UserDefinedTypeStorage::Main),
+            _ => None,
         }
     }
 
