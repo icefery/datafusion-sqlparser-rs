@@ -16777,8 +16777,9 @@ fn parse_cte_cycle_mark_values() {
 fn parse_group_by_modifier() {
     for modifier in ["ALL", "DISTINCT"] {
         pg().verified_stmt(&format!("SELECT a FROM t GROUP BY {modifier} a"));
-        assert!(pg()
-            .parse_sql_statements(&format!("SELECT a FROM t GROUP BY {modifier}"))
-            .is_err());
+        assert!(matches!(
+            pg().parse_sql_statements(&format!("SELECT a FROM t GROUP BY {modifier}")),
+            Err(ParserError::ParserError(_))
+        ));
     }
 }
