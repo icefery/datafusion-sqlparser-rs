@@ -16197,3 +16197,34 @@ fn parse_alter_column_rejects_invalid_options() {
         );
     }
 }
+
+#[test]
+fn parse_quantified_comparison_with_any_operator() {
+    let select = pg().verified_only_select("SELECT a OPERATOR(pg_catalog.=) ANY(ARRAY[1, 2])");
+    assert_eq!(
+        SelectItem::UnnamedExpr(Expr::AnyOp {
+            left: Box::new(Expr::Identifier(Ident::new("a"))),
+            compare_op: BinaryOperator::PGCustomBinaryOperator(vec![
+                "pg_catalog".into(),
+                "=".into()
+            ]),
+            right: Box::new(Expr::Array(Array {
+                elem: vec![
+                    Expr::Value(number("1").with_empty_span()),
+                    Expr::Value(number("2").with_empty_span()),
+                ],
+                named: true,
+            })),
+            is_some: false,
+        }),
+        select.projection[0]
+    );
+
+    pg().verified_stmt("SELECT a OPERATOR(pg_catalog.<) ALL(ARRAY[1, 2])");
+    pg().verified_stmt("SELECT a OPERATOR(=) SOME(SELECT b FROM t)");
+
+    assert!(matches!(
+        pg().parse_sql_statements("SELECT a OPERATOR(pg_catalog.=) ANY ARRAY[1]"),
+        Err(ParserError::ParserError(_))
+    ));
+}

@@ -35,7 +35,7 @@ use sqlparser::ast::*;
 use sqlparser::dialect::{
     AnsiDialect, BigQueryDialect, ClickHouseDialect, DatabricksDialect, Dialect, DuckDbDialect,
     GenericDialect, HiveDialect, MsSqlDialect, MySqlDialect, OracleDialect, PostgreSqlDialect,
-    RedshiftSqlDialect, SQLiteDialect, SnowflakeDialect,
+    RedshiftSqlDialect, SQLiteDialect, SnowflakeDialect, SparkSqlDialect,
 };
 use sqlparser::keywords::{Keyword, ALL_KEYWORDS};
 use sqlparser::parser::{Parser, ParserError, ParserOptions};
@@ -23935,5 +23935,45 @@ fn parse_subscripted_assignment_targets() {
             Parser::parse_sql(dialect.as_ref(), "UPDATE u SET arr[1]. = 5").is_err(),
             "{dialect:?} accepted a missing subfield"
         );
+    }
+}
+
+#[test]
+fn parse_quantified_comparison_with_arbitrary_operator() {
+    let supported =
+        all_dialects_where(|d| d.supports_arbitrary_operator_in_quantified_comparison());
+    supported.verified_stmt("SELECT a @@ ANY(b)");
+    supported.verified_stmt("SELECT a + ALL(SELECT b FROM t)");
+    supported.verified_stmt("SELECT 'abc' % SOME(ARRAY['abd'])");
+
+    // `any(b)` is the aggregate in ClickHouse, Spark and Databricks, which Generic covers too.
+    let aggregate_any = TestedDialects::new(vec![
+        Box::new(ClickHouseDialect {}),
+        Box::new(SparkSqlDialect {}),
+        Box::new(DatabricksDialect {}),
+        Box::new(GenericDialect {}),
+    ]);
+    for dialect in &aggregate_any.dialects {
+        assert!(matches!(
+            Parser::parse_sql(dialect.as_ref(), "SELECT a + any(b) FROM t"),
+            Err(ParserError::ParserError(_))
+        ));
+    }
+
+    for sql in [
+        "SELECT a AND ANY(b)",
+        "SELECT a OR ALL(b)",
+        "SELECT a XOR SOME(b)",
+        "SELECT a OVERLAPS ANY(b)",
+    ] {
+        for dialect in &all_dialects().dialects {
+            assert!(
+                matches!(
+                    Parser::parse_sql(dialect.as_ref(), sql),
+                    Err(ParserError::ParserError(_))
+                ),
+                "{dialect:?}: {sql}"
+            );
+        }
     }
 }
