@@ -16228,3 +16228,10 @@ fn parse_quantified_comparison_with_any_operator() {
         Err(ParserError::ParserError(_))
     ));
 }
+
+#[test]
+fn parse_create_view_with_options_and_check_option() {
+    pg_and_generic().verified_stmt(
+        "CREATE VIEW bv1 WITH (security_barrier) AS SELECT * FROM b1 WHERE a > 0 WITH CHECK OPTION",
+    );
+}
