@@ -15240,8 +15240,16 @@ fn parse_create_statistics() {
 #[test]
 fn parse_alter_statistics() {
     let dialects = pg_and_generic();
-    let stmt = dialects.verified_stmt(r#"ALTER STATISTICS public."old" RENAME TO "new""#);
-    assert_eq!(stmt.span(), Span::new((1, 18).into(), (1, 46).into()));
+    let sql = r#"ALTER STATISTICS public."old" RENAME TO "new""#;
+    for dialect in &dialects.dialects {
+        let statements = Parser::parse_sql(dialect.as_ref(), sql).unwrap();
+        assert_eq!(
+            statements[0].span(),
+            Span::new((1, 18).into(), (1, 46).into()),
+            "{dialect:?}: {sql}"
+        );
+    }
+    let stmt = dialects.verified_stmt(sql);
     assert_eq!(
         stmt,
         Statement::AlterStatistics(AlterStatistics {
@@ -16907,7 +16915,7 @@ fn parse_alter_sequence() {
     dialects.verified_stmt("ALTER SEQUENCE IF EXISTS s RENAME TO s2");
     dialects.verified_stmt("ALTER SEQUENCE s SET SCHEMA other");
     dialects.verified_stmt("ALTER SEQUENCE IF EXISTS s SET SCHEMA other");
-    dialects.verified_stmt("ALTER SEQUENCE s SET SCHEMA a.b");
+    dialects.verified_stmt(r#"ALTER SEQUENCE s SET SCHEMA "a.b""#);
     // the options form is an unordered list, each option at most once
     dialects.verified_stmt(
         "ALTER SEQUENCE s INCREMENT BY 2 MINVALUE -5 MAXVALUE 50 START WITH 100 CACHE 3 NO CYCLE",
@@ -16973,6 +16981,8 @@ fn parse_alter_sequence_errors() {
         "ALTER SEQUENCE s",
         "ALTER SEQUENCE s SET",
         "ALTER SEQUENCE s SET SCHEMA",
+        "ALTER SEQUENCE s SET SCHEMA a.b",
+        "ALTER SEQUENCE s SET SCHEMA 'other'",
         "ALTER SEQUENCE s RENAME TO",
         "ALTER SEQUENCE s OWNER TO current_user",
         "ALTER SEQUENCE s INCREMENT BY 2 INCREMENT BY 3",
@@ -16984,13 +16994,15 @@ fn parse_alter_sequence_errors() {
         "ALTER SEQUENCE s RESTART x",
         "ALTER SEQUENCE s SET RESTART",
     ] {
-        assert!(
-            pg_and_generic().one_of_identical_results(|dialect| matches!(
-                Parser::parse_sql(dialect, sql),
-                Err(ParserError::ParserError(_))
-            )),
-            "{sql}"
-        );
+        for dialect in pg_and_generic().dialects {
+            assert!(
+                matches!(
+                    Parser::parse_sql(&*dialect, sql),
+                    Err(ParserError::ParserError(_))
+                ),
+                "{dialect:?}: {sql}"
+            );
+        }
     }
 }
 

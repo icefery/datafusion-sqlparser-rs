@@ -13304,7 +13304,7 @@ impl<'a> Parser<'a> {
             }
         } else if self.parse_keywords(&[Keyword::SET, Keyword::SCHEMA]) {
             AlterSequenceOperation::SetSchema {
-                schema_name: self.parse_object_name(false)?,
+                schema_name: ObjectName::from(vec![self.parse_pg_identifier_strict()?]),
             }
         } else {
             // PostgreSQL requires at least one option and never mixes options
@@ -19540,7 +19540,7 @@ impl<'a> Parser<'a> {
         let res = if self.parse_keyword(Keyword::ERROR) {
             JsonTableOnErrorHandling::Error
         } else if self.parse_keyword(Keyword::EMPTY) {
-            self.parse_keyword(Keyword::ARRAY);
+            let _ = self.parse_keyword(Keyword::ARRAY);
             JsonTableOnErrorHandling::EmptyArray
         } else {
             return Ok(None);
