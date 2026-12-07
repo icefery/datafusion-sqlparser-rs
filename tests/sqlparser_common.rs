@@ -5239,7 +5239,7 @@ fn parse_create_table_as_table() {
         pipe_operators: vec![],
     });
 
-    match verified_stmt(sql3) {
+    match pg_and_generic().verified_stmt(sql3) {
         Statement::CreateTable(CreateTable { query, name, .. }) => {
             assert_eq!(name, ObjectName::from(vec![Ident::new("new_table")]));
             assert_eq!(query.unwrap(), expected_query3);
@@ -5267,13 +5267,17 @@ fn parse_create_table_as_table() {
         pipe_operators: vec![],
     });
 
-    match verified_stmt(sql4) {
+    match pg_and_generic().verified_stmt(sql4) {
         Statement::CreateTable(CreateTable { query, name, .. }) => {
             assert_eq!(name, ObjectName::from(vec![Ident::new("new_table")]));
             assert_eq!(query.unwrap(), expected_query4);
         }
         _ => unreachable!(),
     }
+
+    pg_and_generic().verified_stmt(
+        r#"CREATE TABLE new_table AS (TABLE ONLY "schema.name"."old_table" UNION ALL TABLE "ONLY" *)"#,
+    );
 }
 
 #[test]

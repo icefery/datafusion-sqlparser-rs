@@ -17632,7 +17632,9 @@ impl<'a> Parser<'a> {
             // Generic also accepts ONLY as an unquoted table or schema name.
             && (postgres
                 || match &self.peek_nth_token_ref(1).token {
-                    Token::Word(w) => !crate::keywords::RESERVED_FOR_TABLE_ALIAS.contains(&w.keyword),
+                    Token::Word(w) => {
+                        !crate::keywords::RESERVED_FOR_TABLE_ALIAS.contains(&w.keyword)
+                    }
                     Token::SingleQuotedString(_) | Token::DoubleQuotedString(_) => true,
                     _ => false,
                 });

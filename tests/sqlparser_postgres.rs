@@ -16775,10 +16775,21 @@ fn parse_cte_cycle_mark_values() {
 
 #[test]
 fn parse_group_by_modifier() {
-    for modifier in ["ALL", "DISTINCT"] {
-        pg().verified_stmt(&format!("SELECT a FROM t GROUP BY {modifier} a"));
+    for (modifier, keyword) in [
+        (GroupByModifier::All, "ALL"),
+        (GroupByModifier::Distinct, "DISTINCT"),
+    ] {
+        let select = pg().verified_only_select(&format!("SELECT a FROM t GROUP BY {keyword} a"));
+        assert_eq!(
+            select.group_by,
+            GroupByExpr::ExpressionsWithModifier(
+                modifier,
+                vec![Expr::Identifier(Ident::new("a"))],
+                vec![],
+            )
+        );
         assert!(matches!(
-            pg().parse_sql_statements(&format!("SELECT a FROM t GROUP BY {modifier}")),
+            pg().parse_sql_statements(&format!("SELECT a FROM t GROUP BY {keyword}")),
             Err(ParserError::ParserError(_))
         ));
     }
@@ -16796,7 +16807,38 @@ fn parse_explain_table_query() {
 
 #[test]
 fn parse_table_command() {
-    pg_and_generic().verified_stmt("TABLE customers ORDER BY contact_name LIMIT 1");
-    pg_and_generic().verified_stmt("TABLE ONLY customers");
-    pg_and_generic().verified_stmt("TABLE customers *");
+    let dialects = pg_and_generic();
+    let query = dialects.verified_query(r#"TABLE ONLY "Schema"."Table.Name""#);
+    assert_eq!(
+        *query.body,
+        SetExpr::Table(Box::new(Table {
+            only: true,
+            table_name: Some(Ident::with_quote('"', "Table.Name")),
+            schema_name: Some(Ident::with_quote('"', "Schema")),
+            with_asterisk: false,
+        }))
+    );
+    dialects.one_statement_parses_to("TABLE customers*", "TABLE customers *");
+    dialects.verified_stmt(r#"TABLE ONLY customers UNION ALL (TABLE "ONLY" * LIMIT 1)"#);
+
+    let generic = TestedDialects::new(vec![Box::new(GenericDialect {})]);
+    for sql in [
+        "TABLE only",
+        "TABLE only.t",
+        "TABLE only ORDER BY a",
+        "TABLE only UNION TABLE t",
+    ] {
+        generic.verified_stmt(sql);
+    }
+
+    assert!(matches!(
+        pg().parse_sql_statements("TABLE ONLY"),
+        Err(ParserError::ParserError(_))
+    ));
+    for sql in ["TABLE ONLY customers", "TABLE customers *"] {
+        assert!(matches!(
+            Parser::parse_sql(&MySqlDialect {}, sql),
+            Err(ParserError::ParserError(_))
+        ));
+    }
 }
