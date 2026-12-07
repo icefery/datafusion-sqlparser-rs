@@ -4499,9 +4499,8 @@ fn parse_postgres_json_table_invalid_on_error() {
         "ERROR ON ERROR EMPTY ARRAY ON ERROR)",
         ") ERROR ON ERROR",
     ] {
-        let sql = format!(
-            "SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$') {suffix}"
-        );
+        let sql =
+            format!("SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$') {suffix}");
         for dialect in pg_and_generic().dialects {
             assert!(
                 matches!(
@@ -16460,9 +16459,16 @@ fn parse_alter_table_alter_column_drop_identity() {
         _ => unreachable!(),
     }
 
-    assert!(pg()
-        .parse_sql_statements("ALTER TABLE tab ALTER COLUMN id DROP IDENTITY IF")
-        .is_err());
+    for dialect in pg_and_generic().dialects {
+        let sql = "ALTER TABLE tab ALTER COLUMN id DROP IDENTITY IF";
+        assert!(
+            matches!(
+                Parser::parse_sql(&*dialect, sql),
+                Err(ParserError::ParserError(_))
+            ),
+            "{dialect:?}: {sql}"
+        );
+    }
 }
 
 #[test]
@@ -16500,7 +16506,15 @@ fn parse_alter_table_alter_column_identity() {
         "ALTER TABLE tab ALTER COLUMN id RESTART WITH",
         "ALTER TABLE tab ALTER COLUMN id SET GENERATED",
     ] {
-        assert!(pg_and_generic().parse_sql_statements(sql).is_err(), "{sql}");
+        for dialect in pg_and_generic().dialects {
+            assert!(
+                matches!(
+                    Parser::parse_sql(&*dialect, sql),
+                    Err(ParserError::ParserError(_))
+                ),
+                "{dialect:?}: {sql}"
+            );
+        }
     }
 }
 

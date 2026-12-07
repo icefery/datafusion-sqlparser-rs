@@ -8145,14 +8145,16 @@ fn parse_table_function() {
 
 #[test]
 fn parse_json_table_dialect_boundaries() {
-    let select =
-        verified_only_select("SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$')) AS jt");
+    let select = verified_only_select(
+        "SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$')) AS jt",
+    );
     assert!(matches!(
         &select.from[0].relation,
         TableFactor::JsonTable { on_error: None, .. }
     ));
 
-    let sql = "SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$') ERROR ON ERROR) AS jt";
+    let sql =
+        "SELECT * FROM JSON_TABLE('[1]', '$[*]' COLUMNS(a INT PATH '$') ERROR ON ERROR) AS jt";
     let other_dialects =
         all_dialects_except(|d| d.is::<PostgreSqlDialect>() || d.is::<GenericDialect>());
     for dialect in other_dialects.dialects {
@@ -24027,7 +24029,10 @@ fn parse_subscripted_assignment_targets() {
 
     for dialect in &dialects.dialects {
         assert!(
-            Parser::parse_sql(dialect.as_ref(), "UPDATE u SET arr[1]. = 5").is_err(),
+            matches!(
+                Parser::parse_sql(dialect.as_ref(), "UPDATE u SET arr[1]. = 5"),
+                Err(ParserError::ParserError(_))
+            ),
             "{dialect:?} accepted a missing subfield"
         );
     }
@@ -24117,7 +24122,10 @@ fn parse_create_view_with_check_option() {
     ] {
         for dialect in &dialects.dialects {
             assert!(
-                matches!(Parser::parse_sql(&**dialect, sql), Err(ParserError::ParserError(_))),
+                matches!(
+                    Parser::parse_sql(&**dialect, sql),
+                    Err(ParserError::ParserError(_))
+                ),
                 "{dialect:?}: {sql}"
             );
         }
@@ -24126,7 +24134,10 @@ fn parse_create_view_with_check_option() {
     let sql = "CREATE VIEW v AS SELECT 1 WITH CHECK OPTION";
     for dialect in all_dialects_where(|d| !d.supports_create_view_check_option()).dialects {
         assert!(
-            matches!(Parser::parse_sql(&*dialect, sql), Err(ParserError::ParserError(_))),
+            matches!(
+                Parser::parse_sql(&*dialect, sql),
+                Err(ParserError::ParserError(_))
+            ),
             "{dialect:?}"
         );
     }

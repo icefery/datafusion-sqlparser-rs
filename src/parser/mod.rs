@@ -15752,9 +15752,13 @@ impl<'a> Parser<'a> {
     /// Parse a PostgreSQL object name for contexts that disallow single-quoted
     /// identifier parts.
     fn parse_pg_object_name_strict(&mut self) -> Result<ObjectName, ParserError> {
-        let mut parts = vec![ObjectNamePart::Identifier(self.parse_pg_identifier_strict()?)];
+        let mut parts = vec![ObjectNamePart::Identifier(
+            self.parse_pg_identifier_strict()?,
+        )];
         while self.consume_token(&Token::Period) {
-            parts.push(ObjectNamePart::Identifier(self.parse_pg_identifier_strict()?));
+            parts.push(ObjectNamePart::Identifier(
+                self.parse_pg_identifier_strict()?,
+            ));
         }
         Ok(ObjectName(parts))
     }
