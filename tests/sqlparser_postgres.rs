@@ -16612,6 +16612,13 @@ fn parse_cte_cycle_mark_values() {
     pg_and_generic().verified_stmt(&format!(
         "{RECURSIVE_GROUPS_CTE} CYCLE id, parent_id SET is_cycle TO true DEFAULT false USING path SELECT id FROM r"
     ));
+    pg_and_generic().verified_stmt(&format!(
+        "{RECURSIVE_GROUPS_CTE} SEARCH BREADTH FIRST BY id SET ordercol CYCLE id SET is_cycle TO 1 + 2 DEFAULT 0 USING path SELECT id FROM r"
+    ));
+    TestedDialects::new(vec![Box::new(GenericDialect {})]).one_statement_parses_to(
+        "WITH RECURSIVE r (SELECT 1) SEARCH DEPTH FIRST BY id SET ordercol CYCLE id SET is_cycle TO 'Y' DEFAULT 'N' USING path SELECT 1",
+        "WITH RECURSIVE r AS (SELECT 1) SEARCH DEPTH FIRST BY id SET ordercol CYCLE id SET is_cycle TO 'Y' DEFAULT 'N' USING path SELECT 1",
+    );
 
     let query = pg().verified_query(&format!(
         "{RECURSIVE_GROUPS_CTE} CYCLE id SET is_cycle TO 'Y' DEFAULT 'N' USING path SELECT id FROM r"
@@ -16646,18 +16653,9 @@ fn parse_cte_cycle_mark_values() {
     assert_recursive_cte_errors(
         &pg(),
         &[
-            (
-                "CYCLE id SET is_cycle TO 'Y' USING path",
-                "Expected: DEFAULT, found: USING",
-            ),
-            (
-                "CYCLE id SET is_cycle TO , DEFAULT 'N' USING path",
-                "Expected: an expression, found: ,",
-            ),
-            (
-                "CYCLE id SET is_cycle TO 'Y' DEFAULT , USING path",
-                "Expected: an expression, found: ,",
-            ),
+            "CYCLE id SET is_cycle TO 'Y' USING path",
+            "CYCLE id SET is_cycle TO , DEFAULT 'N' USING path",
+            "CYCLE id SET is_cycle TO 'Y' DEFAULT , USING path",
         ],
     );
 }

@@ -16920,14 +16920,11 @@ impl<'a> Parser<'a> {
         if !self.dialect.supports_cte_search_clause() || !self.parse_keyword(Keyword::SEARCH) {
             return Ok(None);
         }
-        let order = match self.expect_one_of_keywords(&[Keyword::BREADTH, Keyword::DEPTH])? {
-            Keyword::BREADTH => CteSearchOrder::BreadthFirst,
-            Keyword::DEPTH => CteSearchOrder::DepthFirst,
-            unexpected_keyword => {
-                return Err(ParserError::ParserError(format!(
-                "Internal parser error: unexpected keyword `{unexpected_keyword}` in BREADTH/DEPTH"
-            )))
-            }
+        let order = self.expect_one_of_keywords(&[Keyword::BREADTH, Keyword::DEPTH])?;
+        let order = if order == Keyword::BREADTH {
+            CteSearchOrder::BreadthFirst
+        } else {
+            CteSearchOrder::DepthFirst
         };
         self.expect_keywords(&[Keyword::FIRST, Keyword::BY])?;
         let columns = self.parse_comma_separated(|parser| parser.parse_identifier())?;
