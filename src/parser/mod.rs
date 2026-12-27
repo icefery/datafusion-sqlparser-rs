@@ -8585,6 +8585,8 @@ impl<'a> Parser<'a> {
                 self.peek_token_ref(),
             );
         };
+        let concurrently =
+            object_type == ObjectType::Index && self.parse_keyword(Keyword::CONCURRENTLY);
         // Many dialects support the non-standard `IF EXISTS` clause and allow
         // specifying multiple objects to delete in a single statement
         let if_exists = self.parse_keywords(&[Keyword::IF, Keyword::EXISTS]);
@@ -8622,6 +8624,7 @@ impl<'a> Parser<'a> {
         }
         Ok(Statement::Drop {
             object_type,
+            concurrently,
             if_exists,
             names,
             cascade,
