@@ -17097,3 +17097,37 @@ fn parse_drop_index_concurrently() {
         assert!(pg_and_generic().parse_sql_statements(sql).is_err(), "{sql}");
     }
 }
+
+#[test]
+fn parse_postgres_composite_expansion_and_window_null_treatment() {
+    pg().verified_stmt("SELECT (JSONB_EACH_TEXT(data)).* FROM table1");
+    pg().verified_stmt("SELECT (on_hand.item).* FROM on_hand");
+    pg().verified_stmt("SELECT FIRST_VALUE(x IGNORE NULLS) OVER () FROM t");
+    pg().verified_stmt("SELECT FIRST_VALUE(x RESPECT NULLS) OVER () FROM t");
+}
+
+#[test]
+fn parse_postgres_merge_insert_overriding_and_default_values() {
+    pg().verified_stmt(
+        "MERGE INTO t USING s ON t.id = s.id WHEN NOT MATCHED THEN INSERT DEFAULT VALUES",
+    );
+    pg().verified_stmt(
+        "MERGE INTO t USING s ON t.id = s.id WHEN NOT MATCHED THEN INSERT (id, val) OVERRIDING SYSTEM VALUE VALUES (s.id, s.val)",
+    );
+    pg().verified_stmt(
+        "MERGE INTO t USING s ON t.id = s.id WHEN NOT MATCHED AND s.val IS NOT NULL THEN INSERT (id, val) OVERRIDING USER VALUE VALUES (s.id, s.val)",
+    );
+    pg().verified_stmt(
+        "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET val = s.val WHEN NOT MATCHED THEN INSERT OVERRIDING SYSTEM VALUE VALUES (s.id, s.val)",
+    );
+}
+
+#[test]
+fn parse_postgres_column_storage_and_compression() {
+    pg().verified_stmt(
+        "CREATE TABLE t (a TEXT STORAGE main COMPRESSION lz4 COLLATE \"C\" NOT NULL, b JSONB STORAGE external DEFAULT '{}')",
+    );
+    pg().verified_stmt("CREATE TABLE t (a TEXT STORAGE default COMPRESSION default)");
+    pg().verified_stmt("ALTER TABLE t ALTER COLUMN a SET COMPRESSION lz4");
+    pg().verified_stmt("ALTER TABLE t ALTER COLUMN a SET COMPRESSION default");
+}

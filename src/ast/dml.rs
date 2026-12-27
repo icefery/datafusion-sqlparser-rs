@@ -726,6 +726,26 @@ pub enum MergeInsertKind {
     /// INSERT VALUES(product, quantity)
     /// ```
     Values(Values),
+    /// The insert expression is defined from an explicit `VALUES` clause with
+    /// PostgreSQL `OVERRIDING SYSTEM VALUE` or `OVERRIDING USER VALUE`.
+    ///
+    /// Example:
+    /// ```sql
+    /// INSERT OVERRIDING SYSTEM VALUE VALUES (1)
+    /// ```
+    ValuesWithOverriding {
+        /// Whether system or user values are used.
+        overriding: InsertOverriding,
+        /// The values to insert.
+        values: Values,
+    },
+    /// The insert expression uses `DEFAULT VALUES`.
+    ///
+    /// Example:
+    /// ```sql
+    /// INSERT DEFAULT VALUES
+    /// ```
+    DefaultValues,
     /// The insert expression is defined using only the `ROW` keyword.
     ///
     /// Example:
@@ -749,6 +769,15 @@ impl Display for MergeInsertKind {
         match self {
             MergeInsertKind::Values(values) => {
                 write!(f, "{values}")
+            }
+            MergeInsertKind::ValuesWithOverriding {
+                overriding,
+                values,
+            } => {
+                write!(f, "{overriding} {values}")
+            }
+            MergeInsertKind::DefaultValues => {
+                write!(f, "DEFAULT VALUES")
             }
             MergeInsertKind::Row => {
                 write!(f, "ROW")

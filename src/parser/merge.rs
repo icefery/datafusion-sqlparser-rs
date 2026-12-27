@@ -194,15 +194,26 @@ impl Parser<'_> {
                     } else {
                         let is_mysql = dialect_of!(self is MySqlDialect);
                         let columns = self.parse_merge_clause_insert_columns(is_mysql)?;
+                        let overriding = self.parse_insert_overriding()?;
                         let (kind, kind_token) = if dialect_of!(self is BigQueryDialect | GenericDialect)
                             && self.parse_keyword(Keyword::ROW)
                         {
                             (MergeInsertKind::Row, self.get_current_token().clone())
+                        } else if self.parse_keywords(&[Keyword::DEFAULT, Keyword::VALUES]) {
+                            (
+                                MergeInsertKind::DefaultValues,
+                                self.get_previous_token().clone(),
+                            )
                         } else {
                             self.expect_keyword_is(Keyword::VALUES)?;
                             let values_token = self.get_current_token().clone();
                             let values = self.parse_values(is_mysql, false)?;
-                            (MergeInsertKind::Values(values), values_token)
+                            let kind = if let Some(overriding) = overriding {
+                                MergeInsertKind::ValuesWithOverriding { overriding, values }
+                            } else {
+                                MergeInsertKind::Values(values)
+                            };
+                            (kind, values_token)
                         };
                         let insert_predicate = if self.parse_keyword(Keyword::WHERE) {
                             Some(self.parse_expr()?)

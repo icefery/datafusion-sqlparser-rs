@@ -962,6 +962,8 @@ impl Spanned for ColumnOption {
             ColumnOption::DialectSpecific(_) => Span::empty(),
             ColumnOption::CharacterSet(object_name) => object_name.span(),
             ColumnOption::Collation(object_name) => object_name.span(),
+            ColumnOption::Storage(_) => Span::empty(),
+            ColumnOption::Compression(_) => Span::empty(),
             ColumnOption::Comment(_) => Span::empty(),
             ColumnOption::OnUpdate(expr) => expr.span(),
             ColumnOption::Generated { .. } => Span::empty(),
@@ -1073,7 +1075,9 @@ impl Spanned for AlterColumnOperation {
             | AlterColumnOperation::AlterIdentity { .. }
             | AlterColumnOperation::DropIdentity { .. } => Span::empty(),
             AlterColumnOperation::DropExpression { .. } => Span::empty(),
-            AlterColumnOperation::SetStorage { .. } => Span::empty(),
+            AlterColumnOperation::SetStorage { .. } | AlterColumnOperation::SetCompression { .. } => {
+                Span::empty()
+            }
             AlterColumnOperation::SetStatistics { .. } => Span::empty(),
             AlterColumnOperation::SetExpression { expr } => expr.span(),
             AlterColumnOperation::GenericOptions { options } => {
@@ -2920,8 +2924,11 @@ impl Spanned for MergeInsertExpr {
                 self.insert_token.0.span,
                 self.kind_token.0.span,
                 match self.kind {
-                    MergeInsertKind::Values(ref values) => values.span(),
-                    MergeInsertKind::Row | MergeInsertKind::Wildcard => Span::empty(),
+                    MergeInsertKind::Values(ref values)
+                    | MergeInsertKind::ValuesWithOverriding { ref values, .. } => values.span(),
+                    MergeInsertKind::Row
+                    | MergeInsertKind::Wildcard
+                    | MergeInsertKind::DefaultValues => Span::empty(),
                 },
             ]
             .into_iter()

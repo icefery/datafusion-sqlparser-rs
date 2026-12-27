@@ -2320,6 +2320,13 @@ impl<'a> Parser<'a> {
         let tok_index = self.get_current_index();
         if let Some(wildcard_token) = ending_wildcard {
             if !Self::is_all_ident(&root, &chain) {
+                if self.dialect.supports_select_expr_star() {
+                    chain.push(AccessExpr::Dot(Expr::Wildcard(AttachedToken(wildcard_token))));
+                    return Ok(Expr::CompoundFieldAccess {
+                        root: Box::new(root),
+                        access_chain: chain,
+                    });
+                }
                 return self
                     .expected_ref("an identifier or a '*' after '.'", self.peek_token_ref());
             };
@@ -10629,6 +10636,24 @@ impl<'a> Parser<'a> {
             Ok(Some(ColumnOption::Collation(
                 self.parse_object_name(false)?,
             )))
+        } else if dialect_of!(self is PostgreSqlDialect | GenericDialect)
+            && self.parse_keyword(Keyword::STORAGE)
+        {
+            let storage = if let Some(storage) = self.parse_optional_user_defined_type_storage() {
+                storage
+            } else if self.parse_keyword(Keyword::DEFAULT) {
+                UserDefinedTypeStorage::Default
+            } else {
+                return self.expected_ref(
+                    "storage value (plain, external, extended, main, or default)",
+                    self.peek_token_ref(),
+                );
+            };
+            Ok(Some(ColumnOption::Storage(storage)))
+        } else if dialect_of!(self is PostgreSqlDialect | GenericDialect)
+            && self.parse_keyword(Keyword::COMPRESSION)
+        {
+            Ok(Some(ColumnOption::Compression(self.parse_identifier()?)))
         } else if self.parse_keywords(&[Keyword::NOT, Keyword::NULL]) {
             Ok(Some(ColumnOption::NotNull))
         } else if self.parse_keywords(&[Keyword::COMMENT]) {
@@ -12382,6 +12407,12 @@ impl<'a> Parser<'a> {
                 return self.expected_ref(expected, self.peek_token_ref());
             };
             AlterColumnOperation::SetStorage { storage }
+        } else if supports_options
+            && self.parse_keywords(&[Keyword::SET, Keyword::COMPRESSION])
+        {
+            AlterColumnOperation::SetCompression {
+                compression: self.parse_identifier()?,
+            }
         } else if !supports_options {
             return Ok(None);
         } else if self.parse_keyword_with_tokens(Keyword::SET, &[Token::LParen]) {

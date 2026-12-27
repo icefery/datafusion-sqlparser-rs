@@ -1491,6 +1491,13 @@ pub enum AlterColumnOperation {
         /// The storage mode, or `None` for `DEFAULT`.
         storage: Option<UserDefinedTypeStorage>,
     },
+    /// `SET COMPRESSION <method>`
+    ///
+    /// [PostgreSQL](https://www.postgresql.org/docs/current/sql-altertable.html)
+    SetCompression {
+        /// The compression method.
+        compression: Ident,
+    },
     /// `SET STATISTICS { <integer> | DEFAULT }`
     ///
     /// [PostgreSQL](https://www.postgresql.org/docs/current/sql-altertable.html)
@@ -1602,6 +1609,9 @@ impl fmt::Display for AlterColumnOperation {
                 Some(storage) => write!(f, "SET STORAGE {storage}"),
                 None => write!(f, "SET STORAGE DEFAULT"),
             },
+            AlterColumnOperation::SetCompression { compression } => {
+                write!(f, "SET COMPRESSION {compression}")
+            }
             AlterColumnOperation::SetStatistics { target } => match target {
                 Some(target) => write!(f, "SET STATISTICS {target}"),
                 None => write!(f, "SET STATISTICS DEFAULT"),
@@ -2284,6 +2294,10 @@ pub enum ColumnOption {
     CharacterSet(ObjectName),
     /// `COLLATE <name>` column option
     Collation(ObjectName),
+    /// PostgreSQL `STORAGE <storage>` column option
+    Storage(UserDefinedTypeStorage),
+    /// PostgreSQL `COMPRESSION <method>` column option
+    Compression(Ident),
     /// `COMMENT '<text>'` column option
     Comment(String),
     /// `ON UPDATE <expr>` column option
@@ -2441,6 +2455,8 @@ impl fmt::Display for ColumnOption {
             DialectSpecific(val) => write!(f, "{}", display_separated(val, " ")),
             CharacterSet(n) => write!(f, "CHARACTER SET {n}"),
             Collation(n) => write!(f, "COLLATE {n}"),
+            Storage(storage) => write!(f, "STORAGE {storage}"),
+            Compression(compression) => write!(f, "COMPRESSION {compression}"),
             Comment(v) => write!(f, "COMMENT '{}'", escape_single_quote_string(v)),
             OnUpdate(expr) => write!(f, "ON UPDATE {expr}"),
             Generated {
@@ -2922,6 +2938,8 @@ impl fmt::Display for Alignment {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
 pub enum UserDefinedTypeStorage {
+    /// Reset to the default storage: `STORAGE = default`
+    Default,
     /// No compression or out-of-line storage: `STORAGE = plain`
     Plain,
     /// Out-of-line storage allowed, no compression: `STORAGE = external`
@@ -2935,6 +2953,7 @@ pub enum UserDefinedTypeStorage {
 impl fmt::Display for UserDefinedTypeStorage {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            UserDefinedTypeStorage::Default => write!(f, "default"),
             UserDefinedTypeStorage::Plain => write!(f, "plain"),
             UserDefinedTypeStorage::External => write!(f, "external"),
             UserDefinedTypeStorage::Extended => write!(f, "extended"),
