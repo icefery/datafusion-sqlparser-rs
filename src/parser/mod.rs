@@ -12989,13 +12989,36 @@ impl<'a> Parser<'a> {
     pub fn parse_alter_type(&mut self) -> Result<Statement, ParserError> {
         let name = self.parse_object_name(false)?;
 
-        let operation = if self.parse_keywords(&[Keyword::RENAME, Keyword::TO]) {
+        let operation = if self.parse_keywords(&[Keyword::OWNER, Keyword::TO]) {
+            AlterTypeOperation::OwnerTo(self.parse_owner()?)
+        } else if self.parse_keywords(&[Keyword::RENAME, Keyword::TO]) {
             let new_name = self.parse_identifier()?;
             AlterTypeOperation::Rename(AlterTypeRename { new_name })
         } else if self.parse_keywords(&[Keyword::SET, Keyword::SCHEMA]) {
             AlterTypeOperation::SetSchema {
                 schema_name: self.parse_object_name(false)?,
             }
+        } else if self.parse_keywords(&[Keyword::RENAME, Keyword::ATTRIBUTE]) {
+            let from = self.parse_identifier()?;
+            self.expect_keyword(Keyword::TO)?;
+            let to = self.parse_identifier()?;
+            AlterTypeOperation::RenameAttribute(AlterTypeRenameAttribute {
+                from,
+                to,
+                drop_behavior: self.parse_optional_drop_behavior(),
+            })
+        } else if self.parse_keyword(Keyword::SET) {
+            self.expect_token(&Token::LParen)?;
+            let options = self.parse_comma_separated(|parser| {
+                let key = ObjectName::from(parser.parse_identifier()?);
+                parser.expect_token(&Token::Eq)?;
+                Ok(SqlOption::KeyValue {
+                    key,
+                    value: parser.parse_expr()?,
+                })
+            })?;
+            self.expect_token(&Token::RParen)?;
+            AlterTypeOperation::SetOptions { options }
         } else if self.parse_keywords(&[Keyword::ADD, Keyword::VALUE]) {
             let if_not_exists = self.parse_keywords(&[Keyword::IF, Keyword::NOT, Keyword::EXISTS]);
             let new_enum_value = self.parse_identifier()?;
@@ -13021,14 +13044,77 @@ impl<'a> Parser<'a> {
                 from: existing_enum_value,
                 to: new_enum_value,
             })
+        } else if self.peek_keyword(Keyword::ADD)
+            || self.peek_keyword(Keyword::DROP)
+            || self.peek_keyword(Keyword::ALTER)
+        {
+            AlterTypeOperation::AttributeActions(
+                self.parse_comma_separated(Parser::parse_alter_type_attribute_action)?,
+            )
         } else {
             return self.expected_ref(
-                "RENAME TO, SET SCHEMA, ADD VALUE, or RENAME VALUE after ALTER TYPE",
+                "OWNER TO, RENAME TO, SET SCHEMA, RENAME ATTRIBUTE, ADD ATTRIBUTE, \
+                 DROP ATTRIBUTE, ALTER ATTRIBUTE, ADD VALUE, RENAME VALUE, or SET (...) \
+                 after ALTER TYPE",
                 self.peek_token_ref(),
             );
         };
 
         Ok(Statement::AlterType(AlterType { name, operation }))
+    }
+
+    /// Parse one of the attribute actions of [Parser::parse_alter_type].
+    fn parse_alter_type_attribute_action(
+        &mut self,
+    ) -> Result<AlterTypeAttributeAction, ParserError> {
+        if self.parse_keywords(&[Keyword::ADD, Keyword::ATTRIBUTE]) {
+            let name = self.parse_identifier()?;
+            let data_type = self.parse_data_type()?;
+            let collate = if self.parse_keyword(Keyword::COLLATE) {
+                Some(self.parse_object_name(false)?)
+            } else {
+                None
+            };
+            let drop_behavior = self.parse_optional_drop_behavior();
+            Ok(AlterTypeAttributeAction::Add {
+                name,
+                data_type,
+                collate,
+                drop_behavior,
+            })
+        } else if self.parse_keywords(&[Keyword::DROP, Keyword::ATTRIBUTE]) {
+            let if_exists = self.parse_keywords(&[Keyword::IF, Keyword::EXISTS]);
+            let name = self.parse_identifier()?;
+            let drop_behavior = self.parse_optional_drop_behavior();
+            Ok(AlterTypeAttributeAction::Drop {
+                if_exists,
+                name,
+                drop_behavior,
+            })
+        } else if self.parse_keywords(&[Keyword::ALTER, Keyword::ATTRIBUTE]) {
+            let name = self.parse_identifier()?;
+            let set_data = self.parse_keywords(&[Keyword::SET, Keyword::DATA]);
+            self.expect_keyword(Keyword::TYPE)?;
+            let data_type = self.parse_data_type()?;
+            let collate = if self.parse_keyword(Keyword::COLLATE) {
+                Some(self.parse_object_name(false)?)
+            } else {
+                None
+            };
+            let drop_behavior = self.parse_optional_drop_behavior();
+            Ok(AlterTypeAttributeAction::Alter {
+                name,
+                set_data,
+                data_type,
+                collate,
+                drop_behavior,
+            })
+        } else {
+            self.expected_ref(
+                "ADD ATTRIBUTE, DROP ATTRIBUTE, or ALTER ATTRIBUTE after ALTER TYPE",
+                self.peek_token_ref(),
+            )
+        }
     }
 
     /// Parse a [Statement::AlterCollation].

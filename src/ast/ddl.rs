@@ -1245,10 +1245,21 @@ pub enum AlterTypeOperation {
     AddValue(AlterTypeAddValue),
     /// Rename an existing value of the type.
     RenameValue(AlterTypeRenameValue),
+    /// Change the owner of the type.
+    OwnerTo(Owner),
     /// Move the type to another schema.
     SetSchema {
         /// Target schema name.
         schema_name: ObjectName,
+    },
+    /// Rename an attribute of a composite type.
+    RenameAttribute(AlterTypeRenameAttribute),
+    /// A comma-separated list of attribute modifications of a composite type.
+    AttributeActions(Vec<AlterTypeAttributeAction>),
+    /// Set the properties of a base type.
+    SetOptions {
+        /// The properties to set, [`SqlOption::KeyValue`].
+        options: Vec<SqlOption>,
     },
 }
 
@@ -1296,6 +1307,59 @@ pub struct AlterTypeRenameValue {
     pub to: Ident,
 }
 
+/// See [AlterTypeOperation::RenameAttribute]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
+pub struct AlterTypeRenameAttribute {
+    /// Existing attribute identifier to rename.
+    pub from: Ident,
+    /// New identifier for the attribute.
+    pub to: Ident,
+    /// Optional `CASCADE` / `RESTRICT` behavior.
+    pub drop_behavior: Option<DropBehavior>,
+}
+
+/// A single attribute modification in [AlterTypeOperation::AttributeActions]
+#[derive(Debug, Clone, PartialEq, PartialOrd, Eq, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "visitor", derive(Visit, VisitMut))]
+pub enum AlterTypeAttributeAction {
+    /// `ADD ATTRIBUTE name data_type [ COLLATE collation ] [ CASCADE | RESTRICT ]`
+    Add {
+        /// Name of the attribute to add.
+        name: Ident,
+        /// Data type of the attribute.
+        data_type: DataType,
+        /// Optional collation of the attribute.
+        collate: Option<ObjectName>,
+        /// Optional `CASCADE` / `RESTRICT` behavior.
+        drop_behavior: Option<DropBehavior>,
+    },
+    /// `DROP ATTRIBUTE [ IF EXISTS ] name [ CASCADE | RESTRICT ]`
+    Drop {
+        /// If true, do not error when the attribute does not exist (`IF EXISTS`).
+        if_exists: bool,
+        /// Name of the attribute to drop.
+        name: Ident,
+        /// Optional `CASCADE` / `RESTRICT` behavior.
+        drop_behavior: Option<DropBehavior>,
+    },
+    /// `ALTER ATTRIBUTE name [ SET DATA ] TYPE data_type [ COLLATE collation ] [ CASCADE | RESTRICT ]`
+    Alter {
+        /// Name of the attribute to alter.
+        name: Ident,
+        /// Whether `SET DATA` was written before `TYPE`.
+        set_data: bool,
+        /// New data type of the attribute.
+        data_type: DataType,
+        /// Optional collation of the attribute.
+        collate: Option<ObjectName>,
+        /// Optional `CASCADE` / `RESTRICT` behavior.
+        drop_behavior: Option<DropBehavior>,
+    },
+}
+
 impl fmt::Display for AlterTypeOperation {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -1326,7 +1390,82 @@ impl fmt::Display for AlterTypeOperation {
             Self::RenameValue(AlterTypeRenameValue { from, to }) => {
                 write!(f, "RENAME VALUE {from} TO {to}")
             }
+            Self::OwnerTo(owner) => write!(f, "OWNER TO {owner}"),
             Self::SetSchema { schema_name } => write!(f, "SET SCHEMA {schema_name}"),
+            Self::RenameAttribute(AlterTypeRenameAttribute {
+                from,
+                to,
+                drop_behavior,
+            }) => {
+                write!(f, "RENAME ATTRIBUTE {from} TO {to}")?;
+                if let Some(drop_behavior) = drop_behavior {
+                    write!(f, " {drop_behavior}")?;
+                }
+                Ok(())
+            }
+            Self::AttributeActions(actions) => {
+                write!(f, "{}", display_comma_separated(actions))
+            }
+            Self::SetOptions { options } => {
+                write!(f, "SET ({})", display_comma_separated(options))
+            }
+        }
+    }
+}
+
+impl fmt::Display for AlterTypeAttributeAction {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::Add {
+                name,
+                data_type,
+                collate,
+                drop_behavior,
+            } => {
+                write!(f, "ADD ATTRIBUTE {name} {data_type}")?;
+                if let Some(collate) = collate {
+                    write!(f, " COLLATE {collate}")?;
+                }
+                if let Some(drop_behavior) = drop_behavior {
+                    write!(f, " {drop_behavior}")?;
+                }
+                Ok(())
+            }
+            Self::Drop {
+                if_exists,
+                name,
+                drop_behavior,
+            } => {
+                if *if_exists {
+                    write!(f, "DROP ATTRIBUTE IF EXISTS {name}")?;
+                } else {
+                    write!(f, "DROP ATTRIBUTE {name}")?;
+                }
+                if let Some(drop_behavior) = drop_behavior {
+                    write!(f, " {drop_behavior}")?;
+                }
+                Ok(())
+            }
+            Self::Alter {
+                name,
+                set_data,
+                data_type,
+                collate,
+                drop_behavior,
+            } => {
+                write!(f, "ALTER ATTRIBUTE {name}")?;
+                if *set_data {
+                    write!(f, " SET DATA")?;
+                }
+                write!(f, " TYPE {data_type}")?;
+                if let Some(collate) = collate {
+                    write!(f, " COLLATE {collate}")?;
+                }
+                if let Some(drop_behavior) = drop_behavior {
+                    write!(f, " {drop_behavior}")?;
+                }
+                Ok(())
+            }
         }
     }
 }

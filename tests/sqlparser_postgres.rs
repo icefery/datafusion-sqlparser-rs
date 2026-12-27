@@ -17131,3 +17131,17 @@ fn parse_postgres_column_storage_and_compression() {
     pg().verified_stmt("ALTER TABLE t ALTER COLUMN a SET COMPRESSION lz4");
     pg().verified_stmt("ALTER TABLE t ALTER COLUMN a SET COMPRESSION default");
 }
+
+#[test]
+fn parse_postgres_alter_type_extensions() {
+    for sql in [
+        "ALTER TYPE foo OWNER TO CURRENT_USER",
+        "ALTER TYPE foo OWNER TO new_owner",
+        "ALTER TYPE foo SET SCHEMA new_schema",
+        "ALTER TYPE compfoo ADD ATTRIBUTE f3 INT, DROP ATTRIBUTE IF EXISTS f4, ALTER ATTRIBUTE f5 TYPE INT",
+        "ALTER TYPE compfoo RENAME ATTRIBUTE f6 TO f7",
+        "ALTER TYPE foo SET (property = value)",
+    ] {
+        pg_and_generic().verified_stmt(sql);
+    }
+}
