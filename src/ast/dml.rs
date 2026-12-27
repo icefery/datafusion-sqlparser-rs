@@ -770,10 +770,7 @@ impl Display for MergeInsertKind {
             MergeInsertKind::Values(values) => {
                 write!(f, "{values}")
             }
-            MergeInsertKind::ValuesWithOverriding {
-                overriding,
-                values,
-            } => {
+            MergeInsertKind::ValuesWithOverriding { overriding, values } => {
                 write!(f, "{overriding} {values}")
             }
             MergeInsertKind::DefaultValues => {

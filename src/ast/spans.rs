@@ -1075,9 +1075,8 @@ impl Spanned for AlterColumnOperation {
             | AlterColumnOperation::AlterIdentity { .. }
             | AlterColumnOperation::DropIdentity { .. } => Span::empty(),
             AlterColumnOperation::DropExpression { .. } => Span::empty(),
-            AlterColumnOperation::SetStorage { .. } | AlterColumnOperation::SetCompression { .. } => {
-                Span::empty()
-            }
+            AlterColumnOperation::SetStorage { .. }
+            | AlterColumnOperation::SetCompression { .. } => Span::empty(),
             AlterColumnOperation::SetStatistics { .. } => Span::empty(),
             AlterColumnOperation::SetExpression { expr } => expr.span(),
             AlterColumnOperation::GenericOptions { options } => {

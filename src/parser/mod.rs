@@ -2321,7 +2321,9 @@ impl<'a> Parser<'a> {
         if let Some(wildcard_token) = ending_wildcard {
             if !Self::is_all_ident(&root, &chain) {
                 if self.dialect.supports_select_expr_star() {
-                    chain.push(AccessExpr::Dot(Expr::Wildcard(AttachedToken(wildcard_token))));
+                    chain.push(AccessExpr::Dot(Expr::Wildcard(AttachedToken(
+                        wildcard_token,
+                    ))));
                     return Ok(Expr::CompoundFieldAccess {
                         root: Box::new(root),
                         access_chain: chain,
@@ -12407,9 +12409,7 @@ impl<'a> Parser<'a> {
                 return self.expected_ref(expected, self.peek_token_ref());
             };
             AlterColumnOperation::SetStorage { storage }
-        } else if supports_options
-            && self.parse_keywords(&[Keyword::SET, Keyword::COMPRESSION])
-        {
+        } else if supports_options && self.parse_keywords(&[Keyword::SET, Keyword::COMPRESSION]) {
             AlterColumnOperation::SetCompression {
                 compression: self.parse_identifier()?,
             }
